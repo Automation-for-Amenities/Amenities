@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -8,12 +9,15 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
     <link rel="stylesheet" href="automa.css">
 </head>
+
 <body>
     <section id="section1" class="bg-container">
         <div class="login-card">
             <img src="https://ik.imagekit.io/es6uep56h/Automation%20for%20Amenities%20Logo.png" class="login-logo" alt="Automation for Amenities Logo">
             <h1>Welcome Back!</h1>
-            <p class="login-subtitle">Enter your details to continue</p>
+            <p class="login-subtitle">
+                Enter your details to continue
+            </p>
             <form onsubmit="section1Login(event)">
                 <div class="input-group-custom">
                     <label for="Name">Student Name</label>
@@ -37,7 +41,8 @@
                     </div>
                 </div>
                 <button type="submit" class="login-button">
-                    Login <i class="fa-solid fa-arrow-right"></i>
+                    Login
+                    <i class="fa-solid fa-arrow-right"></i>
                 </button>
             </form>
         </div>
@@ -46,34 +51,44 @@
         <aside class="sidebar">
             <div class="sidebar-brand" onclick="toggleSidebar()">
                 <img src="https://ik.imagekit.io/es6uep56h/Automation%20for%20Amenities%20Logo.png" alt="Logo">
-                <span id="sidebarStudentName">Student Name</span>
+                <span id="sidebarStudentName">
+                    Student Name
+                </span>
             </div>
             <nav class="sidebar-menu">
-                <a href="#resultSection" onclick="closeSidebar()">
+                <a href="#recentActivitySection" onclick="showFeature('recentActivitySection');closeSidebar();return false;">
                     <i class="fa-solid fa-clock-rotate-left"></i>
                     <span>Recent Activity</span>
                 </a>
-                <a href="#carouselSection" onclick="closeSidebar()">
+                <a href="#liveOrderTrackingSection" onclick="showFeature('liveOrderTrackingSection');closeSidebar();return false;">
                     <i class="fa-solid fa-truck-fast"></i>
                     <span>Live Order Tracking</span>
                 </a>
-                <a href="#resultSection" onclick="closeSidebar()">
+                <a href="#costEstimatorSection" onclick="showFeature('costEstimatorSection');closeSidebar();return false;">
                     <i class="fa-solid fa-calculator"></i>
                     <span>Cost Estimator</span>
                 </a>
-                <a href="#resultSection" onclick="closeSidebar()">
+                <a href="#campusFileSharingSection" onclick="showFeature('campusFileSharingSection');return false;">
                     <i class="fa-solid fa-folder-open"></i>
                     <span>Campus File Sharing</span>
                 </a>
-                <a href="#resultSection" onclick="closeSidebar()">
+                <a href="#qrCollectionPassSection" onclick="showFeature('qrCollectionPassSection');return false;">
                     <i class="fa-solid fa-qrcode"></i>
                     <span>QR Collection Pass</span>
                 </a>
-                <a href="#resultSection" onclick="closeSidebar()">
+                <a href="#pdfPreviewSection" onclick="showFeature('pdfPreviewSection');closeSidebar();return false;">
+                    <i class="fa-solid fa-file-pdf"></i>
+                    <span>PDF Preview</span>
+                </a>
+                <a href="#vaultSection" onclick="showFeature('vaultSection');closeSidebar();return false;">
                     <i class="fa-solid fa-hourglass-half"></i>
                     <span>Temporary File Vault</span>
                 </a>
-                <a href="#" onclick="logoutUser(); return false;">
+                <a href="#feedbackSection" onclick="showFeature('feedbackSection');closeSidebar();return false;">
+                    <i class="fa-solid fa-comment-dots"></i>
+                    <span>Feedback</span>
+                </a>
+                <a href="#" onclick="logoutUser();return false;">
                     <i class="fa-solid fa-right-from-bracket"></i>
                     <span>Logout</span>
                 </a>
@@ -83,7 +98,9 @@
             <section id="resultSection">
                 <div class="result-heading">
                     <div class="heading-left">
-                        <p class="heading-tag">STUDENT DASHBOARD</p>
+                        <p class="heading-tag">
+                            STUDENT DASHBOARD
+                        </p>
                         <h1>Dashboard Overview</h1>
                     </div>
                     <div class="dashboard-status">
@@ -92,7 +109,9 @@
                     </div>
                     <button type="button" class="theme-toggle" onclick="toggleTheme()">
                         <i class="fa-solid fa-moon" id="themeIcon"></i>
-                        <span id="themeText">Dark Mode</span>
+                        <span id="themeText">
+                            Dark Mode
+                        </span>
                     </button>
                 </div>
                 <div class="result-card">
@@ -102,7 +121,9 @@
                         </div>
                         <div class="welcome-details">
                             <p>WELCOME BACK</p>
-                            <h2 id="resul_log">Student Name</h2>
+                            <h2 id="resul_log">
+                                Student Name
+                            </h2>
                             <span>Good to see you again!</span>
                         </div>
                     </div>
@@ -128,21 +149,307 @@
                     </div>
                 </div>
             </section>
+            <section id="recentActivitySection" class="feature-section">
+                <div class="feature-header">
+                    <p class="heading-tag">ACTIVITY HISTORY</p>
+                    <h1>Recent Activity</h1>
+                    <p>
+                        Keep track of your recent actions and file-related
+                        activities in Automation for Amenities.
+                    </p>
+                    <button type="button" class="theme-toggle" onclick="showDashboard()">
+                        <i class="fa-solid fa-arrow-left"></i>
+                        Back to Dashboard
+                    </button>
+                </div>
+                <div class="activity-summary-card">
+                    <div class="activity-summary-icon">
+                        <i class="fa-solid fa-clock-rotate-left"></i>
+                    </div>
+                    <div>
+                        <p>Total Activities</p>
+                        <h2 id="activityCount">0</h2>
+                    </div>
+                </div>
+                <div class="activity-list-header">
+                    <h2>
+                        <i class="fa-solid fa-list-check"></i>
+                        Your Activity History
+                    </h2>
+                    <span>Latest First</span>
+                </div>
+                <div id="recentActivityList" class="recent-activity-list">
+                    <div class="activity-empty">
+                        <i class="fa-solid fa-clock"></i>
+                        <h3>No Recent Activity</h3>
+                        <p>
+                            Your activities will appear here when you
+                            upload, download, save or manage files.
+                        </p>
+                    </div>
+                </div>
+            </section>
+            <section id="liveOrderTrackingSection" class="feature-section">
+                <div class="feature-header">
+                    <p class="heading-tag">PRINTING SERVICE</p>
+                    <h1>Live Order Tracking</h1>
+                    <p>
+                        Place your printing order and track its progress
+                        conveniently.
+                    </p>
+                    <button type="button" class="theme-toggle" onclick="showDashboard()">
+                        <i class="fa-solid fa-arrow-left"></i>
+                        Back to Dashboard
+                    </button>
+                </div>
+                <div class="tracking-intro-card">
+                    <div class="tracking-intro-icon">
+                        <i class="fa-solid fa-truck-fast"></i>
+                    </div>
+                    <div>
+                        <h2>Track Your Printing Order</h2>
+                        <p>
+                            Know exactly where your printing request stands.
+                        </p>
+                    </div>
+                    <div class="tracking-live-label">
+                        <span class="status-dot"></span>
+                        Tracking Enabled
+                    </div>
+                </div>
+                <div class="order-form-card">
+                    <div class="order-section-heading">
+                        <div>
+                            <p class="heading-tag">NEW REQUEST</p>
+                            <h2>Create Printing Order</h2>
+                        </div>
+                        <i class="fa-solid fa-file-circle-plus"></i>
+                    </div>
+                    <form id="orderForm">
+                        <div class="order-form-grid">
+                            <div class="order-field full-width">
+                                <label for="orderVaultFile">
+                                    Select File from Temporary File Vault
+                                </label>
+                                <select id="orderVaultFile" name="orderVaultFile" required>
+                                    <option value="">
+                                        Choose a file from your vault...
+                                    </option>
+                                </select>
+                                <small class="order-file-help">
+                                    <i class="fa-solid fa-circle-info"></i>
+                                    Select a supported document from your Temporary File Vault.
+                                    PDF page counts are detected automatically; other formats require page-count and price confirmation.
+                                </small>
+                                <div id="orderSelectedFileInfo" class="order-selected-file-info" aria-live="polite">
+                                    <i class="fa-solid fa-file-lines"></i>
+                                    <span id="orderSelectedFileName">
+                                        No document selected
+                                    </span>
+                                </div>
+                                <p id="orderVaultMessage" role="status" aria-live="polite">
+                                </p>
+                            </div>
+                            <div class="order-field">
+                                <label for="orderService">
+                                    Printing Type
+                                </label>
+                                <select id="orderService" required>
+                                    <option value="">
+                                        Select printing type
+                                    </option>
+                                    <option value="Black & White">
+                                        Black & White — ₹2 per page
+                                    </option>
+                                    <option value="Colour">
+                                        Colour — ₹10 per page
+                                    </option>
+                                </select>
+                            </div>
+                            <div class="order-field">
+                                <label for="orderCopies">
+                                    Number of Copies
+                                </label>
+                                <input type="number" id="orderCopies" min="1" max="500" value="1" required>
+                            </div>
+                            <div class="order-field">
+                                <label for="orderSides">Printing Sides</label>
+                                <select id="orderSides">
+                                    <option value="Single-sided">Single-sided</option>
+                                    <option value="Double-sided">Double-sided</option>
+                                </select>
+                            </div>
+                            <div class="order-field">
+                                <label for="orderBinding">Additional Finishing</label>
+                                <select id="orderBinding">
+                                    <option value="None">No additional finishing — ₹0</option>
+                                    <option value="Stapling">Stapling — Free</option>
+                                    <option value="Chart Taping">Chart Taping / Bundling — ₹20</option>
+                                </select>
+                            </div>
+                            <div class="order-field">
+                                <label for="orderOrientation">
+                                    Orientation
+                                </label>
+                                <select id="orderOrientation" required>
+                                    <option value="Portrait">
+                                        Portrait
+                                    </option>
+                                    <option value="Landscape">
+                                        Landscape
+                                    </option>
+                                </select>
+                            </div>
+                            <div class="order-field">
+                                <label for="orderPages">
+                                    Number of Pages
+                                </label>
+                                <input type="number" id="orderPages" min="1" max="10000" value="" placeholder="Enter or detect page count" required>
+                                <small>
+                                    Page count is detected automatically
+                                    when a PDF is selected. You can correct
+                                    it manually if necessary.
+                                </small>
+                            </div>
+                            <div class="order-field full-width">
+                                <label for="orderNotes">
+                                    Additional Instructions (Optional)
+                                </label>
+                                <textarea id="orderNotes" rows="3" maxlength="300" placeholder="Any special printing instructions..."></textarea>
+                            </div>
+                        </div>
+                        <div class="order-form-footer">
+                            <button type="submit" class="create-order-button" id="placeOrderButton">
+                                <i class="fa-solid fa-plus"></i>
+                                Place Demo Order
+                            </button>
+                        </div>
+                    </form>
+                </div>
+                <div class="estimate-navigation-card">
+                    <div class="estimate-navigation-content">
+                        <div class="estimate-navigation-icon">
+                            <i class="fa-solid fa-calculator"></i>
+                        </div>
+                        <div>
+                            <p class="heading-tag">
+                                PRINTING COST
+                            </p>
+                            <h2>Want to Know Your Printing Cost?</h2>
+                            <p>
+                                Calculate and review your printing charges
+                                based on your selected document, page count,
+                                printing type and number of copies.
+                            </p>
+                        </div>
+                    </div>
+                    <button type="button" class="estimate-navigation-button" onclick="showFeature('costEstimatorSection')">
+                        <i class="fa-solid fa-calculator"></i>
+                        Estimate Cost
+                        <i class="fa-solid fa-arrow-right"></i>
+                    </button>
+                </div>
+                <div class="track-search-card">
+                    <div>
+                        <h2>
+                            <i class="fa-solid fa-magnifying-glass"></i>
+                            Find an Order
+                        </h2>
+                        <p>
+                            Search using your tracking ID.
+                        </p>
+                    </div>
+                    <div class="track-search-input">
+                        <input type="text" id="orderSearchInput" placeholder="Enter tracking ID...">
+                        <button type="button" onclick="searchOrder()">
+                            <i class="fa-solid fa-search"></i>
+                            Track
+                        </button>
+                    </div>
+                    <button type="button" class="clear-search-button" onclick="clearOrderSearch()">
+                        Clear Search
+                    </button>
+                    <p id="orderSearchMessage" role="status"></p>
+                </div>
+                <div class="order-list-heading">
+                    <div>
+                        <p class="heading-tag">YOUR REQUESTS</p>
+                        <h2>My Printing Orders</h2>
+                    </div>
+                    <span id="orderCount">
+                        0 Orders
+                    </span>
+                </div>
+                <div id="ordersList" class="orders-list">
+                    <div class="orders-empty">
+                        <i class="fa-solid fa-box-open"></i>
+                        <h3>No Orders Yet</h3>
+                        <p>
+                            Your printing orders will appear here
+                            after you place a request.
+                        </p>
+                    </div>
+                </div>
+            </section>
+            <section id="costEstimatorSection" class="feature-section">
+                <div class="feature-header">
+                    <p class="heading-tag">PRINTING COST</p>
+                    <h1>Cost Estimator</h1>
+                    <p>
+                        Review the estimated cost of your current printing
+                        request and your previous printing orders.
+                    </p>
+                    <button type="button" class="theme-toggle" onclick="showFeature('liveOrderTrackingSection')">
+                        <i class="fa-solid fa-arrow-left"></i>
+                        Go to Place Order
+                    </button>
+                </div>
+                <div class="order-list-heading">
+                    <div>
+                        <p class="heading-tag">
+                            COST HISTORY
+                        </p>
+                        <h2>Previous Printing Estimates</h2>
+                    </div>
+                    <span id="costOrderCount">
+                        0 Orders
+                    </span>
+                </div>
+                <div id="costOrderHistory" class="orders-list">
+                    <div class="orders-empty">
+                        <i class="fa-solid fa-calculator"></i>
+                        <h3>No Cost History Yet</h3>
+                        <p>
+                            Your printing order estimates will appear here
+                            after placing an order.
+                        </p>
+                    </div>
+                </div>
+            </section>
             <section id="carouselSection">
                 <div class="carousel-heading">
                     <p>DISCOVER MORE</p>
                     <h2>Explore Our Features</h2>
-                    <span>Discover what Automation for Amenities offers.</span>
+                    <span>
+                        Discover what Automation for Amenities offers.
+                    </span>
                 </div>
                 <div id="carouselExampleIndicators" class="carousel slide" data-bs-ride="carousel" data-bs-interval="3000">
                     <div class="carousel-indicators">
-                        <button type="button" data-bs-target="#carouselExampleIndicators" data-bs-slide-to="0" class="active" aria-current="true" aria-label="Slide 1"></button>
-                        <button type="button" data-bs-target="#carouselExampleIndicators" data-bs-slide-to="1" aria-label="Slide 2"></button>
-                        <button type="button" data-bs-target="#carouselExampleIndicators" data-bs-slide-to="2" aria-label="Slide 3"></button>
-                        <button type="button" data-bs-target="#carouselExampleIndicators" data-bs-slide-to="3" aria-label="Slide 4"></button>
-                        <button type="button" data-bs-target="#carouselExampleIndicators" data-bs-slide-to="4" aria-label="Slide 5"></button>
-                        <button type="button" data-bs-target="#carouselExampleIndicators" data-bs-slide-to="5" aria-label="Slide 6"></button>
-                        <button type="button" data-bs-target="#carouselExampleIndicators" data-bs-slide-to="6" aria-label="Slide 7"></button>
+                        <button type="button" data-bs-target="#carouselExampleIndicators" data-bs-slide-to="0" class="active" aria-current="true" aria-label="Slide 1">
+                        </button>
+                        <button type="button" data-bs-target="#carouselExampleIndicators" data-bs-slide-to="1" aria-label="Slide 2">
+                        </button>
+                        <button type="button" data-bs-target="#carouselExampleIndicators" data-bs-slide-to="2" aria-label="Slide 3">
+                        </button>
+                        <button type="button" data-bs-target="#carouselExampleIndicators" data-bs-slide-to="3" aria-label="Slide 4">
+                        </button>
+                        <button type="button" data-bs-target="#carouselExampleIndicators" data-bs-slide-to="4" aria-label="Slide 5">
+                        </button>
+                        <button type="button" data-bs-target="#carouselExampleIndicators" data-bs-slide-to="5" aria-label="Slide 6">
+                        </button>
+                        <button type="button" data-bs-target="#carouselExampleIndicators" data-bs-slide-to="6" aria-label="Slide 7">
+                        </button>
                     </div>
                     <div class="carousel-inner">
                         <div class="carousel-item active">
@@ -177,9 +484,283 @@
                     </button>
                 </div>
             </section>
+            <section id="qrCollectionPassSection" class="feature-section">
+                <div class="feature-header">
+                    <p class="heading-tag">QUICK COLLECTION</p>
+                    <h1>QR Collection Pass</h1>
+                    <p>Show your order pass at the amenities counter to identify your demo printing request.</p>
+                    <button type="button" class="theme-toggle" onclick="showDashboard()">
+                        <i class="fa-solid fa-arrow-left"></i> Back to Dashboard
+                    </button>
+                </div>
+                <div class="qr-feature-grid">
+                    <div class="qr-intro-card">
+                        <div class="qr-feature-icon"><i class="fa-solid fa-qrcode"></i></div>
+                        <h2>Your Digital Collection Pass</h2>
+                        <p>A QR pass is created automatically when you place a demo printing order. Select an order below to view or print its pass.</p>
+                        <label for="qrOrderSelect">Choose a printing order</label>
+                        <select id="qrOrderSelect" class="feature-control">
+                            <option value="">No orders available yet</option>
+                        </select>
+                    </div>
+                    <div class="qr-pass-card" id="qrPassCard">
+                        <div class="qr-pass-top"><span>AMENITIES CENTRE</span><span class="qr-pass-status">DEMO PASS</span></div>
+                        <div id="qrCodeContainer" class="qr-code-container">
+                            <div class="qr-placeholder"><i class="fa-solid fa-qrcode"></i>
+                                <p>Your QR code will appear here</p>
+                            </div>
+                        </div>
+                        <h2 id="qrPassTrackingId">No order selected</h2>
+                        <p id="qrPassDocument">Place a printing order to generate a pass.</p>
+                        <div class="qr-pass-details">
+                            <div><small>STUDENT</small><strong id="qrPassStudent">—</strong></div>
+                            <div><small>ROLL NUMBER</small><strong id="qrPassRoll">—</strong></div>
+                            <div><small>ESTIMATED TOTAL</small><strong id="qrPassTotal">—</strong></div>
+                            <div><small>ORDER STATUS</small><strong id="qrPassStatus">—</strong></div>
+                        </div>
+                        <div class="qr-pass-actions">
+                            <button type="button" class="create-order-button" id="printQrPassButton" disabled><i class="fa-solid fa-print"></i> Print Pass</button>
+                            <button type="button" class="clear-search-button" id="downloadQrPassButton" disabled><i class="fa-solid fa-download"></i> Download QR</button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+            <section id="campusFileSharingSection" class="feature-section">
+                <div class="feature-header">
+                    <p class="heading-tag">STUDENT-TO-STUDENT TRANSFER</p>
+                    <h1>Campus File Sharing</h1>
+                    <p>Share study materials through a local frontend demonstration. Backend/LAN connectivity will be integrated later.</p>
+                    <button type="button" class="theme-toggle" onclick="showDashboard()">
+                        <i class="fa-solid fa-arrow-left"></i> Back to Dashboard
+                    </button>
+                </div>
+                <div class="campus-share-grid">
+                    <form id="campusShareForm" class="campus-share-card">
+                        <div class="order-section-heading">
+                            <div>
+                                <p class="heading-tag">CONTRIBUTE MATERIAL</p>
+                                <h2>Share a File</h2>
+                            </div><i class="fa-solid fa-cloud-arrow-up"></i>
+                        </div>
+                        <div class="order-field"><label for="campusFileInput">Choose file</label><input type="file" id="campusFileInput" required><small>Maximum file size: 50 MB. Common documents and images are supported.</small></div>
+                        <div class="order-field"><label for="campusFileTitle">Display title (optional)</label><input type="text" id="campusFileTitle" maxlength="80" placeholder="e.g. Data Structures Notes"></div>
+                        <div class="order-field"><label for="campusFileSubject">Subject / Category</label><select id="campusFileSubject">
+                                <option value="General">General</option>
+                                <option>Computer Science</option>
+                                <option>Mathematics</option>
+                                <option>Electronics</option>
+                                <option>Physics</option>
+                                <option>Project Resources</option>
+                                <option>Exam Preparation</option>
+                            </select></div>
+                        <div class="order-field"><label for="campusFileDescription">Description (optional)</label><textarea id="campusFileDescription" rows="3" maxlength="250" placeholder="Add a short description..."></textarea></div>
+                        <button type="submit" class="create-order-button" id="shareCampusFileButton"><i class="fa-solid fa-share-nodes"></i> Add to Campus Library</button>
+                    </form>
+                    <div class="campus-library-card">
+                        <div class="order-section-heading">
+                            <div>
+                                <p class="heading-tag">AVAILABLE IN THIS SESSION</p>
+                                <h2>Campus Library <span id="campusFileCount" class="campus-count">0 files</span></h2>
+                            </div><i class="fa-solid fa-folder-open"></i>
+                        </div>
+                        <div class="campus-library-tools"><input type="search" id="campusFileSearch" placeholder="Search by file name or subject..."><select id="campusSubjectFilter">
+                                <option value="All">All categories</option>
+                                <option>General</option>
+                                <option>Computer Science</option>
+                                <option>Mathematics</option>
+                                <option>Electronics</option>
+                                <option>Physics</option>
+                                <option>Project Resources</option>
+                                <option>Exam Preparation</option>
+                            </select></div>
+                        <div id="campusFileList" class="campus-file-list">
+                            <div class="orders-empty"><i class="fa-solid fa-folder-open"></i>
+                                <h3>No shared files yet</h3>
+                                <p>Add a file to start the campus library demo.</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+            <section id="feedbackSection" class="feature-section">
+                <div class="feature-header">
+                    <p class="heading-tag">STUDENT VOICE</p>
+                    <h1>Feedback</h1>
+                    <p>Share your suggestions to help improve Automation for Amenities.</p>
+                    <button type="button" class="theme-toggle" onclick="showDashboard()">
+                        <i class="fa-solid fa-arrow-left"></i>
+                        Back to Dashboard
+                    </button>
+                </div>
+                <div class="feedback-card">
+                    <div class="order-section-heading">
+                        <div>
+                            <p class="heading-tag">YOUR OPINION MATTERS</p>
+                            <h2>Submit Your Feedback</h2>
+                        </div>
+                        <i class="fa-solid fa-comment-dots"></i>
+                    </div>
+                    <form id="feedbackForm" class="feedback-form">
+                        <div class="order-field">
+                            <label for="feedbackCategory">Feedback Category</label>
+                            <select id="feedbackCategory" required>
+                                <option value="">Select a category</option>
+                                <option value="Website Design">Website Design</option>
+                                <option value="PDF Preview">PDF Preview</option>
+                                <option value="Printing Services">Printing Services</option>
+                                <option value="Campus File Sharing">Campus File Sharing</option>
+                                <option value="Other">Other</option>
+                            </select>
+                        </div>
+                        <div class="order-field">
+                            <label for="feedbackRating">Overall Experience</label>
+                            <select id="feedbackRating" required>
+                                <option value="">Choose your rating</option>
+                                <option value="5">Excellent — 5/5</option>
+                                <option value="4">Very Good — 4/5</option>
+                                <option value="3">Good — 3/5</option>
+                                <option value="2">Needs Improvement — 2/5</option>
+                                <option value="1">Poor — 1/5</option>
+                            </select>
+                        </div>
+                        <div class="order-field full-width">
+                            <label for="feedbackMessage">Your Feedback</label>
+                            <textarea id="feedbackMessage" rows="5" maxlength="1000" placeholder="Tell us what worked well or what we can improve..." required></textarea>
+                            <small>Maximum 1,000 characters.</small>
+                        </div>
+                        <div class="feedback-form-footer">
+                            <button type="submit" class="create-order-button" id="submitFeedbackButton">
+                                <i class="fa-solid fa-paper-plane"></i> Submit Feedback
+                            </button>
+                        </div>
+                        <p id="feedbackMessageStatus" class="feedback-status" role="status" aria-live="polite"></p>
+                    </form>
+                </div>
+                <div class="feedback-history-card">
+                    <div class="order-list-heading">
+                        <div>
+                            <p class="heading-tag">YOUR SUBMISSIONS</p>
+                            <h2>Submitted Feedback</h2>
+                        </div>
+                        <span id="feedbackCount">0 Responses</span>
+                    </div>
+                    <div id="feedbackList" class="feedback-list">
+                        <div class="orders-empty">
+                            <i class="fa-solid fa-comments"></i>
+                            <h3>No Feedback Yet</h3>
+                            <p>Your submitted feedback will appear here.</p>
+                        </div>
+                    </div>
+                </div>
+            </section>
+            <section id="vaultSection" class="feature-section">
+                <div class="feature-header">
+                    <p class="heading-tag">SECURE STORAGE</p>
+                    <h1>Temporary File Vault</h1>
+                    <p>
+                        Your uploaded files automatically expire after 3 hours.
+                    </p>
+                    <button type="button" class="theme-toggle" onclick="showDashboard()">
+                        <i class="fa-solid fa-arrow-left"></i>
+                        Back to Dashboard
+                    </button>
+                </div>
+                <div class="vault-upload-card">
+                    <i class="fa-solid fa-cloud-arrow-up"></i>
+                    <h3>Upload Your Files</h3>
+                    <p>
+                        Select documents to store temporarily.
+                    </p>
+                    <input type="file" id="vaultFileInput" multiple accept=".pdf,.doc,.docx,.ppt,.pptx,.txt,.jpg,.jpeg,.png">
+                    <label for="vaultFileInput" class="vault-upload-button">
+                        <i class="fa-solid fa-folder-open"></i>
+                        Choose Files
+                    </label>
+                    <small>
+                        Maximum file size: 50 MB per file.
+                        Supported formats: PDF, DOC, DOCX, PPT,
+                        PPTX, TXT, JPG and PNG.
+                    </small>
+                </div>
+                <div class="vault-list-header">
+                    <h2>
+                        <i class="fa-solid fa-folder-closed"></i>
+                        My Stored Files
+                    </h2>
+                    <span id="vaultFileCount">0 Files</span>
+                </div>
+                <div id="vaultFileList" class="vault-file-list">
+                    <div class="vault-empty">
+                        <i class="fa-solid fa-folder-open"></i>
+                        <p>No files uploaded yet.</p>
+                    </div>
+                </div>
+            </section>
+            <section id="pdfPreviewSection" class="feature-section">
+                <div class="feature-header">
+                    <p class="heading-tag">DOCUMENT MANAGEMENT</p>
+                    <h1>PDF Preview</h1>
+                    <p>
+                        Upload and preview your PDF documents before printing.
+                    </p>
+                    <button type="button" class="theme-toggle" onclick="showDashboard()">
+                        <i class="fa-solid fa-arrow-left"></i>
+                        Back to Dashboard
+                    </button>
+                </div>
+                <div class="pdf-upload-card">
+                    <i class="fa-solid fa-file-pdf"></i>
+                    <h3>Select Your PDF</h3>
+                    <p>
+                        Choose a PDF document from your device to preview it.
+                    </p>
+                    <input type="file" id="pdfFileInput" accept=".pdf,application/pdf">
+                    <label for="pdfFileInput" class="pdf-upload-button">
+                        <i class="fa-solid fa-folder-open"></i>
+                        Choose PDF
+                    </label>
+                    <p id="pdfFileName" class="pdf-file-name">
+                        No PDF selected
+                    </p>
+                    <p id="pdfError" class="pdf-error" role="alert">
+                    </p>
+                </div>
+                <div id="pdfViewerSection" class="pdf-viewer-section">
+                    <div class="pdf-viewer-header">
+                        <h3>
+                            <i class="fa-solid fa-file-pdf"></i>
+                            PDF Document Preview
+                        </h3>
+                        <div class="pdf-actions">
+                            <a id="pdfDownloadButton" class="pdf-download-button" download>
+                                <i class="fa-solid fa-download"></i>
+                                Download
+                            </a>
+                            <button type="button" id="savePdfToVaultButton" class="pdf-download-button" onclick="saveCurrentPdfToVault()" disabled>
+                                <i class="fa-solid fa-box-archive"></i>
+                                Save to Temporary Vault
+                            </button>
+                            <button type="button" class="pdf-close-button" onclick="clearPdfPreview()">
+                                <i class="fa-solid fa-xmark"></i>
+                                Close
+                            </button>
+                        </div>
+                    </div>
+                    <div id="pdfCanvasContainer" class="pdf-canvas-container" aria-label="Rendered PDF pages" aria-live="polite">
+                        <div class="pdf-render-placeholder">
+                            Your PDF pages will appear here.
+                        </div>
+                    </div>
+                </div>
+            </section>
         </main>
     </section>
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js">
+    </script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js">
+    </script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
     <script src="automation.js"></script>
 </body>
+
 </html>
