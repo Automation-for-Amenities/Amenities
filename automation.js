@@ -314,19 +314,37 @@ function section1Login(event) {
 function toggleSidebar() {
 
     const sidebar = document.querySelector(".sidebar");
+    const toggleButton = document.querySelector(".mobile-menu-toggle");
+    const overlay = document.querySelector(".sidebar-overlay");
 
     if (sidebar) {
-        sidebar.classList.toggle("active");
+        const isOpen = sidebar.classList.toggle("active");
+
+        if (toggleButton) {
+            toggleButton.classList.toggle("active", isOpen);
+            toggleButton.setAttribute("aria-expanded", String(isOpen));
+        }
+
+        if (overlay) {
+            overlay.classList.toggle("active", isOpen);
+        }
     }
 }
 
 function closeSidebar() {
 
     const sidebar = document.querySelector(".sidebar");
+    const toggleButton = document.querySelector(".mobile-menu-toggle");
+    const overlay = document.querySelector(".sidebar-overlay");
 
-    if (sidebar) {
-        sidebar.classList.remove("active");
+    if (sidebar) sidebar.classList.remove("active");
+
+    if (toggleButton) {
+        toggleButton.classList.remove("active");
+        toggleButton.setAttribute("aria-expanded", "false");
     }
+
+    if (overlay) overlay.classList.remove("active");
 }
 
 document.addEventListener("click", function(event) {
@@ -342,7 +360,7 @@ document.addEventListener("click", function(event) {
     const clickedInsideSidebar = sidebar.contains(event.target);
 
     const clickedToggle = event.target.closest(
-        ".sidebar-toggle, .menu-toggle, .hamburger, .sidebar-brand"
+        ".sidebar-toggle, .menu-toggle, .mobile-menu-toggle, .hamburger, .sidebar-brand"
     );
 
     if (!clickedInsideSidebar && !clickedToggle) {
@@ -495,8 +513,22 @@ if (vaultInput) {
                 successCount +
                 (successCount === 1 ?
                     " file added successfully!" :
-                    " files added successfully!")
+                    " files added successfully!") +
+                "\\n\\nYou will now be taken to Live Order Tracking to configure your printing options."
             );
+
+            const latestUploadedFile = vaultFiles[vaultFiles.length - 1];
+
+            showFeature("liveOrderTrackingSection");
+
+            const orderFileSelect = document.getElementById("orderVaultFile");
+
+            if (latestUploadedFile && orderFileSelect) {
+                orderFileSelect.value = latestUploadedFile.id;
+                orderFileSelect.dispatchEvent(new Event("change", {
+                    bubbles: true
+                }));
+            }
         }
 
         event.target.value = "";
@@ -936,6 +968,13 @@ if (orderVaultFile) {
 
         } else {
 
+            const orderPdfPreviewSection = document.getElementById("orderPdfPreviewSection");
+            const liveOrderWorkspace = document.querySelector(".live-order-workspace");
+            const orderPdfCanvasContainer = document.getElementById("orderPdfCanvasContainer");
+            if (orderPdfPreviewSection) orderPdfPreviewSection.style.display = "none";
+            if (liveOrderWorkspace) liveOrderWorkspace.classList.remove("has-order-preview");
+            if (orderPdfCanvasContainer) orderPdfCanvasContainer.innerHTML = '<div class="pdf-render-placeholder">Select a document to preview it here.</div>';
+
             pageCountRequest++;
 
             clearOrderEstimate();
@@ -1014,109 +1053,116 @@ function createCostEstimatorInterface() {
 
 function createDashboardCostEstimator() {}
 
+let orderPreviewObjectUrl = null;
+
+async function renderOrderDocumentPreview(selectedFile, previewContainer) {
+    if (!previewContainer || !selectedFile || !selectedFile.file) return;
+
+    if (orderPreviewObjectUrl) {
+        URL.revokeObjectURL(orderPreviewObjectUrl);
+        orderPreviewObjectUrl = null;
+    }
+
+    previewContainer.innerHTML = "";
+    const file = selectedFile.file;
+    const fileName = (selectedFile.name || file.name || "").toLowerCase();
+
+    if (isPdfFile(selectedFile)) {
+        await renderPdfPages(file, previewContainer);
+        return;
+    }
+
+    if (fileName.endsWith(".txt")) {
+        const loading = document.createElement("div");
+        loading.className = "pdf-render-placeholder";
+        loading.textContent = "Loading text preview...";
+        previewContainer.appendChild(loading);
+        try {
+            const content = await file.text();
+            const textPreview = document.createElement("pre");
+            textPreview.className = "order-document-text-preview";
+            textPreview.textContent = content || "This text file is empty.";
+            previewContainer.replaceChildren(textPreview);
+        } catch (error) {
+            previewContainer.textContent = "Unable to read this text file.";
+        }
+        return;
+    }
+
+    if (/\.(png|jpe?g|gif|webp|bmp)$/i.test(fileName)) {
+        orderPreviewObjectUrl = URL.createObjectURL(file);
+        const imagePreview = document.createElement("img");
+        imagePreview.className = "order-document-image-preview";
+        imagePreview.alt = "Preview of " + (selectedFile.name || file.name);
+        imagePreview.src = orderPreviewObjectUrl;
+        previewContainer.appendChild(imagePreview);
+        return;
+    }
+
+    const message = document.createElement("div");
+    message.className = "pdf-render-placeholder";
+    message.textContent = "Preview is currently available for PDF, TXT and image files. This document is still available for printing.";
+    previewContainer.appendChild(message);
+}
+
 async function handleOrderDocumentSelection(selectedFile) {
+    const orderPdfPreviewSection = document.getElementById("orderPdfPreviewSection");
+    const orderPdfCanvasContainer = document.getElementById("orderPdfCanvasContainer");
+    const orderPdfPreviewFileName = document.getElementById("orderPdfPreviewFileName");
+    const liveOrderWorkspace = document.querySelector(".live-order-workspace");
+
+    if (orderPdfPreviewSection && orderPdfCanvasContainer) {
+        orderPdfPreviewSection.style.display = "block";
+        if (liveOrderWorkspace) liveOrderWorkspace.classList.add("has-order-preview");
+        if (orderPdfPreviewFileName) orderPdfPreviewFileName.textContent = selectedFile.name;
+        await renderOrderDocumentPreview(selectedFile, orderPdfCanvasContainer);
+    }
 
     const requestId = ++pageCountRequest;
-
-    const pageDisplay =
-        document.getElementById("detectedPageCount");
-
-    const message =
-        document.getElementById("pageCountMessage");
-
+    const pageDisplay = document.getElementById("detectedPageCount");
+    const message = document.getElementById("pageCountMessage");
     if (!pageDisplay || !message) return;
 
     pageDisplay.textContent = "...";
-
     const pagesInput = document.getElementById("orderPages");
     if (pagesInput) pagesInput.value = "";
-
     latestEstimate = null;
-
     updateEstimateDisplay();
 
     if (!isPdfFile(selectedFile)) {
-
         if (pagesInput) {
             pagesInput.value = selectedFile.detectedPages || "";
             pagesInput.placeholder = "Enter number of pages";
         }
-
         pageDisplay.textContent = selectedFile.detectedPages || "--";
-
-        message.textContent =
-            "Enter the page count for this file. You can edit it before placing your order.";
-
+        message.textContent = "Enter the page count for this file. You can edit it before placing your order.";
         message.className = "page-count-message";
-
         updateCostEstimate();
-
         return;
     }
 
-    message.textContent =
-        "Reading your PDF and counting its pages...";
-
-    message.className = "page-count-message";
-
     try {
-
-        const pages =
-            await getPdfPageCount(selectedFile.file);
-
+        const pdfjs = await loadPdfLibrary();
+        const arrayBuffer = await selectedFile.file.arrayBuffer();
         if (requestId !== pageCountRequest) return;
-
-        const stillAvailable = vaultFiles.some(function(file) {
-
-            return file.id === selectedFile.id &&
-                file.expiryTime > Date.now();
-        });
-
-        if (!stillAvailable) {
-
-            pageDisplay.textContent = "--";
-
-            message.textContent =
-                "This document is no longer available in your vault.";
-
-            message.className = "page-count-message error";
-
-            clearOrderEstimate();
-
-            return;
+        const pdf = await pdfjs.getDocument({
+            data: new Uint8Array(arrayBuffer)
+        }).promise;
+        if (requestId !== pageCountRequest) return;
+        selectedFile.detectedPages = pdf.numPages;
+        if (pagesInput) {
+            pagesInput.value = pdf.numPages;
+            pagesInput.placeholder = "Detected automatically";
         }
-
-        selectedFile.detectedPages = pages;
-
-        const pagesInput = document.getElementById("orderPages");
-        if (pagesInput) pagesInput.value = pages;
-
-        pageDisplay.textContent = pages;
-
-        message.textContent =
-            "Successfully detected " + pages +
-            (pages === 1 ? " page." : " pages.") +
-            " Your estimate is ready.";
-
+        pageDisplay.textContent = pdf.numPages;
+        message.textContent = "Page count detected automatically from your PDF.";
         message.className = "page-count-message success";
-
         updateCostEstimate();
-
     } catch (error) {
-
-        if (requestId !== pageCountRequest) return;
-
+        console.error("PDF page count error:", error);
         pageDisplay.textContent = "--";
-
-        message.textContent =
-            error.message ||
-            "Unable to read this PDF. Please try another PDF.";
-
+        message.textContent = "Unable to detect pages. Please enter the page count manually.";
         message.className = "page-count-message error";
-
-        clearOrderEstimate();
-
-        console.error("PDF page-count error:", error);
     }
 }
 
@@ -1309,6 +1355,58 @@ function renderDashboardEstimate() {}
 
 function updateCostEstimatorSummary() {
     displayCostOrderHistory();
+    renderLatestCostSummary();
+}
+
+function renderLatestCostSummary() {
+    const container = document.getElementById("latestCostSummary");
+    const continueButton = document.getElementById("continueToQrPassButton");
+    if (!container) return;
+
+    const order = printingOrders[0];
+    if (!order) {
+        container.innerHTML = `
+            <div class="orders-empty">
+                <i class="fa-solid fa-calculator"></i>
+                <h3>Your order estimate will appear here</h3>
+                <p>Place an order from Live Order Tracking to view its cost breakdown.</p>
+            </div>`;
+        if (continueButton) continueButton.disabled = true;
+        return;
+    }
+
+    const safe = value => escapeHTML(String(value ?? "—"));
+    const total = order.pricePending ? "To be confirmed" : formatCurrency(order.estimatedCost);
+    container.innerHTML = `
+        <article class="latest-cost-card">
+            <p class="heading-tag">LATEST ORDER COST BREAKDOWN</p>
+            <h2>${safe(order.documentName)}</h2>
+            <p class="cost-tracking-id">Tracking ID: ${safe(order.trackingId)}</p>
+            <div class="latest-cost-grid">
+                <div class="latest-cost-item"><small>PRINTING TYPE</small><strong>${safe(order.service)}</strong></div>
+                <div class="latest-cost-item"><small>DOCUMENT PAGES</small><strong>${order.pageCountPending ? "Pending confirmation" : safe(order.pages)}</strong></div>
+                <div class="latest-cost-item"><small>NUMBER OF COPIES</small><strong>${safe(order.copies)}</strong></div>
+                <div class="latest-cost-item"><small>PRINTING SIDES</small><strong>${safe(order.sides)}</strong></div>
+                <div class="latest-cost-item"><small>ORIENTATION</small><strong>${safe(order.orientation)}</strong></div>
+                <div class="latest-cost-item"><small>ADDITIONAL FINISHING</small><strong>${safe(order.binding)}</strong></div>
+                <div class="latest-cost-item"><small>PRINTING CHARGE</small><strong>${order.pricePending ? "Pending" : formatCurrency(order.printingCharge)}</strong></div>
+                <div class="latest-cost-item"><small>FINISHING CHARGE</small><strong>${order.pricePending ? "Pending" : formatCurrency(order.finishingCharge)}</strong></div>
+            </div>
+            <div class="latest-cost-total"><span>ESTIMATED TOTAL</span><strong>${total}</strong></div>
+        </article>`;
+    if (continueButton) continueButton.disabled = false;
+}
+
+function continueToQrPass() {
+    const order = printingOrders[0];
+    if (!order) {
+        alert("Please place a printing order first.");
+        return;
+    }
+    selectedQrOrderId = order.id;
+    refreshQrOrderDropdown();
+    renderQrPass(order.id);
+    showFeature("qrCollectionPassSection");
 }
 
 function displayCostOrderHistory() {
@@ -1453,11 +1551,15 @@ function showPdfRenderMessage(message, isError = false) {
     pdfCanvasContainer.appendChild(messageElement);
 }
 
-async function renderPdfPages(file) {
-    if (!pdfCanvasContainer) return;
+async function renderPdfPages(file, targetContainer = pdfCanvasContainer) {
+    if (!targetContainer) return;
 
     const requestId = ++pdfRenderRequest;
-    showPdfRenderMessage("Loading PDF pages. Please wait...");
+    targetContainer.innerHTML = "";
+    const loadingMessage = document.createElement("div");
+    loadingMessage.className = "pdf-render-placeholder";
+    loadingMessage.textContent = "Loading PDF pages. Please wait...";
+    targetContainer.appendChild(loadingMessage);
 
     try {
         const pdfjs = await loadPdfLibrary();
@@ -1471,7 +1573,7 @@ async function renderPdfPages(file) {
 
         if (requestId !== pdfRenderRequest) return;
 
-        pdfCanvasContainer.innerHTML = "";
+        targetContainer.innerHTML = "";
 
         for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
             if (requestId !== pdfRenderRequest) return;
@@ -1482,7 +1584,7 @@ async function renderPdfPages(file) {
             });
             const containerWidth = Math.max(
                 260,
-                (pdfCanvasContainer.clientWidth || window.innerWidth) - 36
+                (targetContainer.clientWidth || window.innerWidth) - 36
             );
             const scale = Math.min(containerWidth / baseViewport.width, 1.6);
             const viewport = page.getViewport({
@@ -1511,7 +1613,7 @@ async function renderPdfPages(file) {
             }
 
             pageWrapper.append(pageLabel, canvas);
-            pdfCanvasContainer.appendChild(pageWrapper);
+            targetContainer.appendChild(pageWrapper);
 
             await page.render({
                 canvasContext: context,
@@ -1527,11 +1629,12 @@ async function renderPdfPages(file) {
     } catch (error) {
         console.error("PDF preview error:", error);
         if (requestId === pdfRenderRequest) {
-            showPdfRenderMessage(
-                "Unable to display this PDF. Please try another PDF file or download it to view.",
-                true
-            );
-            if (pdfError) {
+            targetContainer.innerHTML = "";
+            const errorMessage = document.createElement("div");
+            errorMessage.className = "pdf-render-error";
+            errorMessage.textContent = "Unable to display this PDF. Please try another PDF file or download it to view.";
+            targetContainer.appendChild(errorMessage);
+            if (pdfError && targetContainer === pdfCanvasContainer) {
                 pdfError.textContent = "PDF preview failed: " + (error.message || "Unknown error");
             }
         }
@@ -2012,16 +2115,7 @@ if (orderForm) {
                 "Tracking ID: " + trackingId
             );
 
-            const orderCard =
-                document.getElementById("order-" + order.id);
-
-            if (orderCard) {
-
-                orderCard.scrollIntoView({
-                    behavior: "smooth",
-                    block: "center"
-                });
-            }
+            showFeature("costEstimatorSection");
 
         } catch (error) {
 
