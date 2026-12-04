@@ -3,7 +3,7 @@ const MAX_FILE_SIZE = 50 * 1024 * 1024;
 const MAX_ACTIVITY_RECORDS = 100;
 
 const PRINT_RATES = {
-    blackWhite: 2,
+    blackWhite: 1,
     colour: 10,
     chartTaping: 20,
     stapling: 0
@@ -509,14 +509,6 @@ if (vaultInput) {
 
         if (successCount > 0) {
 
-            alert(
-                successCount +
-                (successCount === 1 ?
-                    " file added successfully!" :
-                    " files added successfully!") +
-                "\\n\\nYou will now be taken to Live Order Tracking to configure your printing options."
-            );
-
             const latestUploadedFile = vaultFiles[vaultFiles.length - 1];
 
             showFeature("liveOrderTrackingSection");
@@ -1006,14 +998,124 @@ if (orderVaultFile) {
     });
 }
 
+/* ==========================================
+   COST ESTIMATOR
+========================================== */
+
+function updateCostEstimate() {
+
+    const selectedFile = getCurrentOrderFile();
+
+    const serviceInput = document.getElementById("orderService");
+    const copiesInput = document.getElementById("orderCopies");
+    const pagesInput = document.getElementById("orderPages");
+    const sidesInput = document.getElementById("orderSides");
+    const bindingInput = document.getElementById("orderBinding");
+
+    if (
+        !selectedFile ||
+        !serviceInput ||
+        !copiesInput ||
+        !pagesInput ||
+        !sidesInput ||
+        !bindingInput
+    ) {
+        latestEstimate = null;
+        updateEstimateDisplay();
+        return;
+    }
+
+    const pages = Number(pagesInput.value);
+    const copies = Number(copiesInput.value);
+
+    if (
+        !Number.isInteger(pages) ||
+        pages < 1 ||
+        pages > 10000 ||
+        !Number.isInteger(copies) ||
+        copies < 1 ||
+        copies > 500
+    ) {
+        latestEstimate = null;
+        updateEstimateDisplay();
+        return;
+    }
+
+    latestEstimate = calculatePrintingCost({
+        pages: pages,
+        copies: copies,
+        service: serviceInput.value,
+        sides: sidesInput.value,
+        binding: bindingInput.value
+    });
+
+    updateEstimateDisplay();
+}
+
+function clearOrderEstimate() {
+
+    latestEstimate = null;
+    updateEstimateDisplay();
+}
+
+function updateEstimateDisplay() {
+
+    const pageCount = document.getElementById("detectedPageCount");
+    const printedPages = document.getElementById("estimatePrintedPages");
+    const printingCharge = document.getElementById("estimatePrintingCharge");
+    const finishingCharge = document.getElementById("estimateFinishingCharge");
+    const total = document.getElementById("estimateTotal");
+
+    if (latestEstimate) {
+
+        if (pageCount) {
+            pageCount.textContent = latestEstimate.pages;
+        }
+
+        if (printedPages) {
+            printedPages.textContent = latestEstimate.printedPages;
+        }
+
+        if (printingCharge) {
+            printingCharge.textContent =
+                formatCurrency(latestEstimate.printingCharge);
+        }
+
+        if (finishingCharge) {
+            finishingCharge.textContent =
+                formatCurrency(latestEstimate.finishingCharge);
+        }
+
+        if (total) {
+            total.textContent =
+                formatCurrency(latestEstimate.total);
+        }
+
+    } else {
+
+        if (pageCount) pageCount.textContent = "--";
+        if (printedPages) printedPages.textContent = "--";
+        if (printingCharge) printingCharge.textContent = "₹0.00";
+        if (finishingCharge) finishingCharge.textContent = "₹0.00";
+        if (total) total.textContent = "₹0.00";
+    }
+
+    updateCostEstimatorSummary();
+}
+
 function createCostEstimatorInterface() {
 
     const orderFormElement = document.getElementById("orderForm");
+
     if (!orderFormElement) return;
+
     if (!document.getElementById("pdfPageCountStatus")) {
+
         const status = document.createElement("div");
+
         status.id = "pdfPageCountStatus";
         status.hidden = true;
+
         status.innerHTML = `
             <span id="detectedPageCount">--</span>
             <p id="pageCountMessage" aria-live="polite"></p>
@@ -1022,6 +1124,7 @@ function createCostEstimatorInterface() {
             <span id="estimateFinishingCharge">₹0.00</span>
             <span id="estimateTotal">₹0.00</span>
         `;
+
         orderFormElement.appendChild(status);
     }
 
@@ -1032,12 +1135,20 @@ function createCostEstimatorInterface() {
     const pages = document.getElementById("orderPages");
 
     [sides, binding, service].forEach(function(input) {
-        if (input) input.addEventListener("change", updateCostEstimate);
+
+        if (input) {
+            input.addEventListener("change", updateCostEstimate);
+        }
     });
 
-    if (copies) copies.addEventListener("input", updateCostEstimate);
+    if (copies) {
+        copies.addEventListener("input", updateCostEstimate);
+    }
+
     if (pages) {
+
         pages.addEventListener("input", function() {
+
             const selectedFile = getCurrentOrderFile();
             const value = Number(pages.value);
 
@@ -1046,6 +1157,7 @@ function createCostEstimatorInterface() {
             } else if (selectedFile) {
                 selectedFile.detectedPages = null;
             }
+
             updateCostEstimate();
         });
     }
@@ -1053,9 +1165,15 @@ function createCostEstimatorInterface() {
 
 function createDashboardCostEstimator() {}
 
+
+/* ==========================================
+   DOCUMENT PREVIEW
+========================================== */
+
 let orderPreviewObjectUrl = null;
 
 async function renderOrderDocumentPreview(selectedFile, previewContainer) {
+
     if (!previewContainer || !selectedFile || !selectedFile.file) return;
 
     if (orderPreviewObjectUrl) {
@@ -1064,6 +1182,7 @@ async function renderOrderDocumentPreview(selectedFile, previewContainer) {
     }
 
     previewContainer.innerHTML = "";
+
     const file = selectedFile.file;
     const fileName = (selectedFile.name || file.name || "").toLowerCase();
 
@@ -1073,98 +1192,174 @@ async function renderOrderDocumentPreview(selectedFile, previewContainer) {
     }
 
     if (fileName.endsWith(".txt")) {
+
         const loading = document.createElement("div");
         loading.className = "pdf-render-placeholder";
         loading.textContent = "Loading text preview...";
+
         previewContainer.appendChild(loading);
+
         try {
+
             const content = await file.text();
+
             const textPreview = document.createElement("pre");
             textPreview.className = "order-document-text-preview";
             textPreview.textContent = content || "This text file is empty.";
+
             previewContainer.replaceChildren(textPreview);
+
         } catch (error) {
-            previewContainer.textContent = "Unable to read this text file.";
+
+            previewContainer.textContent =
+                "Unable to read this text file.";
         }
+
         return;
     }
 
     if (/\.(png|jpe?g|gif|webp|bmp)$/i.test(fileName)) {
+
         orderPreviewObjectUrl = URL.createObjectURL(file);
+
         const imagePreview = document.createElement("img");
+
         imagePreview.className = "order-document-image-preview";
         imagePreview.alt = "Preview of " + (selectedFile.name || file.name);
         imagePreview.src = orderPreviewObjectUrl;
+
         previewContainer.appendChild(imagePreview);
         return;
     }
 
     const message = document.createElement("div");
+
     message.className = "pdf-render-placeholder";
-    message.textContent = "Preview is currently available for PDF, TXT and image files. This document is still available for printing.";
+
+    message.textContent =
+        "Preview is currently available for PDF, TXT and image files. This document is still available for printing.";
+
     previewContainer.appendChild(message);
 }
 
+
+/* ==========================================
+   ORDER DOCUMENT SELECTION
+========================================== */
+
 async function handleOrderDocumentSelection(selectedFile) {
-    const orderPdfPreviewSection = document.getElementById("orderPdfPreviewSection");
-    const orderPdfCanvasContainer = document.getElementById("orderPdfCanvasContainer");
-    const orderPdfPreviewFileName = document.getElementById("orderPdfPreviewFileName");
-    const liveOrderWorkspace = document.querySelector(".live-order-workspace");
+
+    const orderPdfPreviewSection =
+        document.getElementById("orderPdfPreviewSection");
+
+    const orderPdfCanvasContainer =
+        document.getElementById("orderPdfCanvasContainer");
+
+    const orderPdfPreviewFileName =
+        document.getElementById("orderPdfPreviewFileName");
+
+    const liveOrderWorkspace =
+        document.querySelector(".live-order-workspace");
 
     if (orderPdfPreviewSection && orderPdfCanvasContainer) {
+
         orderPdfPreviewSection.style.display = "block";
-        if (liveOrderWorkspace) liveOrderWorkspace.classList.add("has-order-preview");
-        if (orderPdfPreviewFileName) orderPdfPreviewFileName.textContent = selectedFile.name;
-        await renderOrderDocumentPreview(selectedFile, orderPdfCanvasContainer);
+
+        if (liveOrderWorkspace) {
+            liveOrderWorkspace.classList.add("has-order-preview");
+        }
+
+        if (orderPdfPreviewFileName) {
+            orderPdfPreviewFileName.textContent = selectedFile.name;
+        }
+
+        await renderOrderDocumentPreview(
+            selectedFile,
+            orderPdfCanvasContainer
+        );
     }
 
     const requestId = ++pageCountRequest;
+
     const pageDisplay = document.getElementById("detectedPageCount");
     const message = document.getElementById("pageCountMessage");
+
     if (!pageDisplay || !message) return;
 
     pageDisplay.textContent = "...";
+
     const pagesInput = document.getElementById("orderPages");
+
     if (pagesInput) pagesInput.value = "";
+
     latestEstimate = null;
     updateEstimateDisplay();
 
     if (!isPdfFile(selectedFile)) {
+
         if (pagesInput) {
             pagesInput.value = selectedFile.detectedPages || "";
             pagesInput.placeholder = "Enter number of pages";
         }
+
         pageDisplay.textContent = selectedFile.detectedPages || "--";
-        message.textContent = "Enter the page count for this file. You can edit it before placing your order.";
+
+        message.textContent =
+            "Enter the page count for this file. You can edit it before placing your order.";
+
         message.className = "page-count-message";
+
         updateCostEstimate();
         return;
     }
 
     try {
+
         const pdfjs = await loadPdfLibrary();
+
         const arrayBuffer = await selectedFile.file.arrayBuffer();
+
         if (requestId !== pageCountRequest) return;
+
         const pdf = await pdfjs.getDocument({
             data: new Uint8Array(arrayBuffer)
         }).promise;
+
         if (requestId !== pageCountRequest) return;
+
         selectedFile.detectedPages = pdf.numPages;
+
         if (pagesInput) {
             pagesInput.value = pdf.numPages;
             pagesInput.placeholder = "Detected automatically";
         }
+
         pageDisplay.textContent = pdf.numPages;
-        message.textContent = "Page count detected automatically from your PDF.";
+
+        message.textContent =
+            "Page count detected automatically from your PDF.";
+
         message.className = "page-count-message success";
+
         updateCostEstimate();
+
     } catch (error) {
+
         console.error("PDF page count error:", error);
+
         pageDisplay.textContent = "--";
-        message.textContent = "Unable to detect pages. Please enter the page count manually.";
+
+        message.textContent =
+            "Unable to detect pages. Please enter the page count manually.";
+
         message.className = "page-count-message error";
     }
 }
+
+
+/* ==========================================
+   PRINTING COST CALCULATION
+========================================== */
 
 function calculatePrintingCost(data) {
 
@@ -1213,25 +1408,15 @@ function calculatePrintingCost(data) {
     const total = printingCharge + finishingCharge;
 
     return {
-
         pages: pages,
-
         copies: copies,
-
         printedPages: printedPages,
-
         service: data.service,
-
         rate: rate,
-
         sides: data.sides,
-
         binding: data.binding,
-
         printingCharge: printingCharge,
-
         finishingCharge: finishingCharge,
-
         total: total
     };
 }
@@ -1251,171 +1436,141 @@ function getCurrentOrderFile() {
     }) || null;
 }
 
-function updateCostEstimate() {
 
-    const selectedFile = getCurrentOrderFile();
-
-    const serviceInput =
-        document.getElementById("orderService");
-
-    const copiesInput =
-        document.getElementById("orderCopies");
-
-    const pagesInput =
-        document.getElementById("orderPages");
-
-    const sidesInput =
-        document.getElementById("orderSides");
-
-    const bindingInput =
-        document.getElementById("orderBinding");
-
-    if (
-        !selectedFile ||
-        !serviceInput ||
-        !copiesInput ||
-        !sidesInput ||
-        !bindingInput ||
-        !pagesInput
-    ) {
-
-        latestEstimate = null;
-
-        updateEstimateDisplay();
-
-        return;
-    }
-
-    const pages = Number(pagesInput.value);
-    const copies = Number(copiesInput.value);
-
-    if (
-        !Number.isInteger(pages) ||
-        pages < 1 ||
-        pages > 10000 ||
-        !Number.isInteger(copies) ||
-        copies < 1 ||
-        copies > 500
-    ) {
-
-        latestEstimate = null;
-
-        updateEstimateDisplay();
-
-        return;
-    }
-
-    latestEstimate = calculatePrintingCost({
-
-        pages: pages,
-
-        copies: copies,
-
-        service: serviceInput.value,
-
-        sides: sidesInput.value,
-
-        binding: bindingInput.value
-    });
-
-    updateEstimateDisplay();
-}
-
-function clearOrderEstimate() {
-
-    latestEstimate = null;
-
-    updateEstimateDisplay();
-}
-
-function updateEstimateDisplay() {
-
-    const pageCount = document.getElementById("detectedPageCount");
-
-    if (latestEstimate) {
-        if (pageCount) pageCount.textContent = latestEstimate.pages;
-
-        const printedPages = document.getElementById("estimatePrintedPages");
-        const printingCharge = document.getElementById("estimatePrintingCharge");
-        const finishingCharge = document.getElementById("estimateFinishingCharge");
-        const total = document.getElementById("estimateTotal");
-
-        if (printedPages) printedPages.textContent = latestEstimate.printedPages;
-        if (printingCharge) printingCharge.textContent = formatCurrency(latestEstimate.printingCharge);
-        if (finishingCharge) finishingCharge.textContent = formatCurrency(latestEstimate.finishingCharge);
-        if (total) total.textContent = formatCurrency(latestEstimate.total);
-    } else {
-        if (pageCount) pageCount.textContent = "--";
-    }
-
-    updateCostEstimatorSummary();
-}
+/* ==========================================
+   COST ESTIMATOR SUMMARY
+========================================== */
 
 function renderDashboardEstimate() {}
 
 function updateCostEstimatorSummary() {
+
     displayCostOrderHistory();
     renderLatestCostSummary();
 }
 
 function renderLatestCostSummary() {
+
     const container = document.getElementById("latestCostSummary");
-    const continueButton = document.getElementById("continueToQrPassButton");
+
+    const continueButton =
+        document.getElementById("continueToQrPassButton");
+
     if (!container) return;
 
     const order = printingOrders[0];
+
     if (!order) {
+
         container.innerHTML = `
             <div class="orders-empty">
                 <i class="fa-solid fa-calculator"></i>
                 <h3>Your order estimate will appear here</h3>
                 <p>Place an order from Live Order Tracking to view its cost breakdown.</p>
-            </div>`;
-        if (continueButton) continueButton.disabled = true;
+            </div>
+        `;
+
+        if (continueButton) {
+            continueButton.disabled = true;
+        }
+
         return;
     }
 
     const safe = value => escapeHTML(String(value ?? "—"));
-    const total = order.pricePending ? "To be confirmed" : formatCurrency(order.estimatedCost);
+
+    const total = order.pricePending ?
+        "To be confirmed" :
+        formatCurrency(order.estimatedCost);
+
     container.innerHTML = `
         <article class="latest-cost-card">
             <p class="heading-tag">LATEST ORDER COST BREAKDOWN</p>
             <h2>${safe(order.documentName)}</h2>
             <p class="cost-tracking-id">Tracking ID: ${safe(order.trackingId)}</p>
+
             <div class="latest-cost-grid">
-                <div class="latest-cost-item"><small>PRINTING TYPE</small><strong>${safe(order.service)}</strong></div>
-                <div class="latest-cost-item"><small>DOCUMENT PAGES</small><strong>${order.pageCountPending ? "Pending confirmation" : safe(order.pages)}</strong></div>
-                <div class="latest-cost-item"><small>NUMBER OF COPIES</small><strong>${safe(order.copies)}</strong></div>
-                <div class="latest-cost-item"><small>PRINTING SIDES</small><strong>${safe(order.sides)}</strong></div>
-                <div class="latest-cost-item"><small>ORIENTATION</small><strong>${safe(order.orientation)}</strong></div>
-                <div class="latest-cost-item"><small>ADDITIONAL FINISHING</small><strong>${safe(order.binding)}</strong></div>
-                <div class="latest-cost-item"><small>PRINTING CHARGE</small><strong>${order.pricePending ? "Pending" : formatCurrency(order.printingCharge)}</strong></div>
-                <div class="latest-cost-item"><small>FINISHING CHARGE</small><strong>${order.pricePending ? "Pending" : formatCurrency(order.finishingCharge)}</strong></div>
+
+                <div class="latest-cost-item">
+                    <small>PRINTING TYPE</small>
+                    <strong>${safe(order.service)}</strong>
+                </div>
+
+                <div class="latest-cost-item">
+                    <small>DOCUMENT PAGES</small>
+                    <strong>${order.pageCountPending ? "Pending confirmation" : safe(order.pages)}</strong>
+                </div>
+
+                <div class="latest-cost-item">
+                    <small>NUMBER OF COPIES</small>
+                    <strong>${safe(order.copies)}</strong>
+                </div>
+
+                <div class="latest-cost-item">
+                    <small>PRINTING SIDES</small>
+                    <strong>${safe(order.sides)}</strong>
+                </div>
+
+                <div class="latest-cost-item">
+                    <small>ORIENTATION</small>
+                    <strong>${safe(order.orientation)}</strong>
+                </div>
+
+                <div class="latest-cost-item">
+                    <small>ADDITIONAL FINISHING</small>
+                    <strong>${safe(order.binding)}</strong>
+                </div>
+
+                <div class="latest-cost-item">
+                    <small>PRINTING CHARGE</small>
+                    <strong>${order.pricePending ? "Pending" : formatCurrency(order.printingCharge)}</strong>
+                </div>
+
+                <div class="latest-cost-item">
+                    <small>FINISHING CHARGE</small>
+                    <strong>${order.pricePending ? "Pending" : formatCurrency(order.finishingCharge)}</strong>
+                </div>
+
             </div>
-            <div class="latest-cost-total"><span>ESTIMATED TOTAL</span><strong>${total}</strong></div>
-        </article>`;
-    if (continueButton) continueButton.disabled = false;
+
+            <div class="latest-cost-total">
+                <span>ESTIMATED TOTAL</span>
+                <strong>${total}</strong>
+            </div>
+        </article>
+    `;
+
+    if (continueButton) {
+        continueButton.disabled = false;
+    }
 }
 
 function continueToQrPass() {
+
     const order = printingOrders[0];
+
     if (!order) {
         alert("Please place a printing order first.");
         return;
     }
+
     selectedQrOrderId = order.id;
+
     refreshQrOrderDropdown();
     renderQrPass(order.id);
+
     showFeature("qrCollectionPassSection");
 }
 
+
+/* ==========================================
+   COST ORDER HISTORY
+========================================== */
+
 function displayCostOrderHistory() {
 
-    const history =
-        document.getElementById("costOrderHistory");
-
-    const count =
-        document.getElementById("costOrderCount");
+    const history = document.getElementById("costOrderHistory");
+    const count = document.getElementById("costOrderCount");
 
     if (!history || !count) return;
 
@@ -1429,16 +1584,12 @@ function displayCostOrderHistory() {
 
         history.innerHTML = `
             <div class="orders-empty">
-
                 <i class="fa-solid fa-calculator"></i>
-
                 <h3>No Cost History Yet</h3>
-
                 <p>
                     Your printing order estimates will appear here
                     after placing an order.
                 </p>
-
             </div>
         `;
 
@@ -1448,7 +1599,6 @@ function displayCostOrderHistory() {
     printingOrders.forEach(function(order) {
 
         const card = document.createElement("article");
-
         card.className = "order-card";
 
         const heading = document.createElement("div");
@@ -1461,18 +1611,17 @@ function displayCostOrderHistory() {
 
         const tracking = document.createElement("span");
         tracking.className = "order-tracking-id";
-        tracking.textContent =
-            "Tracking ID: " + order.trackingId;
+        tracking.textContent = "Tracking ID: " + order.trackingId;
 
         titleGroup.append(title, tracking);
 
         const badge = document.createElement("span");
+
         badge.className =
             "order-status-badge " +
             getOrderBadgeClass(order.statusIndex);
 
-        badge.textContent =
-            ORDER_STATUSES[order.statusIndex];
+        badge.textContent = ORDER_STATUSES[order.statusIndex];
 
         heading.append(titleGroup, badge);
 
@@ -1510,12 +1659,10 @@ function displayCostOrderHistory() {
                 <span>Printing charge</span>
                 <strong>${formatCurrency(order.printingCharge)}</strong>
             </div>
-
             <div>
                 <span>Finishing charge</span>
                 <strong>${formatCurrency(order.finishingCharge)}</strong>
             </div>
-
             <div class="order-price-total">
                 <span>Estimated Total</span>
                 <strong>${order.pricePending ? "To be confirmed" : formatCurrency(order.estimatedCost)}</strong>
@@ -1523,269 +1670,23 @@ function displayCostOrderHistory() {
         `;
 
         const date = document.createElement("small");
-        date.textContent =
-            "Placed: " + formatOrderDate(order.createdAt);
+        date.textContent = "Placed: " + formatOrderDate(order.createdAt);
 
         card.append(heading, details, price, date);
-
         history.appendChild(card);
     });
 }
 
-const pdfInput = document.getElementById("pdfFileInput");
-const pdfCanvasContainer = document.getElementById("pdfCanvasContainer");
-const pdfViewerSection = document.getElementById("pdfViewerSection");
-const pdfFileName = document.getElementById("pdfFileName");
-const pdfError = document.getElementById("pdfError");
-const pdfDownloadButton = document.getElementById("pdfDownloadButton");
-const savePdfToVaultButton = document.getElementById("savePdfToVaultButton");
 
-let pdfRenderRequest = 0;
+/* ==========================================
+   ORDER SUBMISSION
+========================================== */
 
-function showPdfRenderMessage(message, isError = false) {
-    if (!pdfCanvasContainer) return;
-    pdfCanvasContainer.innerHTML = "";
-    const messageElement = document.createElement("div");
-    messageElement.className = isError ? "pdf-render-error" : "pdf-render-placeholder";
-    messageElement.textContent = message;
-    pdfCanvasContainer.appendChild(messageElement);
-}
-
-async function renderPdfPages(file, targetContainer = pdfCanvasContainer) {
-    if (!targetContainer) return;
-
-    const requestId = ++pdfRenderRequest;
-    targetContainer.innerHTML = "";
-    const loadingMessage = document.createElement("div");
-    loadingMessage.className = "pdf-render-placeholder";
-    loadingMessage.textContent = "Loading PDF pages. Please wait...";
-    targetContainer.appendChild(loadingMessage);
-
-    try {
-        const pdfjs = await loadPdfLibrary();
-        const arrayBuffer = await file.arrayBuffer();
-
-        if (requestId !== pdfRenderRequest) return;
-
-        const pdf = await pdfjs.getDocument({
-            data: new Uint8Array(arrayBuffer)
-        }).promise;
-
-        if (requestId !== pdfRenderRequest) return;
-
-        targetContainer.innerHTML = "";
-
-        for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
-            if (requestId !== pdfRenderRequest) return;
-
-            const page = await pdf.getPage(pageNumber);
-            const baseViewport = page.getViewport({
-                scale: 1
-            });
-            const containerWidth = Math.max(
-                260,
-                (targetContainer.clientWidth || window.innerWidth) - 36
-            );
-            const scale = Math.min(containerWidth / baseViewport.width, 1.6);
-            const viewport = page.getViewport({
-                scale: scale
-            });
-            const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
-
-            const pageWrapper = document.createElement("div");
-            pageWrapper.className = "pdf-page-wrapper";
-
-            const pageLabel = document.createElement("span");
-            pageLabel.className = "pdf-page-label";
-            pageLabel.textContent = "Page " + pageNumber + " of " + pdf.numPages;
-
-            const canvas = document.createElement("canvas");
-            canvas.className = "pdf-page-canvas";
-            canvas.setAttribute("aria-label", "PDF page " + pageNumber);
-            canvas.width = Math.ceil(viewport.width * pixelRatio);
-            canvas.height = Math.ceil(viewport.height * pixelRatio);
-
-            const context = canvas.getContext("2d", {
-                alpha: false
-            });
-            if (!context) {
-                throw new Error("Your browser could not create a PDF preview canvas.");
-            }
-
-            pageWrapper.append(pageLabel, canvas);
-            targetContainer.appendChild(pageWrapper);
-
-            await page.render({
-                canvasContext: context,
-                viewport: viewport,
-                transform: pixelRatio === 1 ?
-                    null : [pixelRatio, 0, 0, pixelRatio, 0, 0]
-            }).promise;
-        }
-
-        if (requestId === pdfRenderRequest && pdfFileName) {
-            pdfFileName.textContent = "Selected: " + file.name + " • " + pdf.numPages + " pages";
-        }
-    } catch (error) {
-        console.error("PDF preview error:", error);
-        if (requestId === pdfRenderRequest) {
-            targetContainer.innerHTML = "";
-            const errorMessage = document.createElement("div");
-            errorMessage.className = "pdf-render-error";
-            errorMessage.textContent = "Unable to display this PDF. Please try another PDF file or download it to view.";
-            targetContainer.appendChild(errorMessage);
-            if (pdfError && targetContainer === pdfCanvasContainer) {
-                pdfError.textContent = "PDF preview failed: " + (error.message || "Unknown error");
-            }
-        }
-    }
-}
-
-if (pdfInput) {
-    pdfInput.addEventListener("change", async function(event) {
-        const file = event.target.files && event.target.files[0];
-        if (pdfError) pdfError.textContent = "";
-        if (!file) return;
-
-        const isPDF = file.type === "application/pdf" || isPdfFile(file);
-        if (!isPDF) {
-            if (pdfError) pdfError.textContent = "Please select a valid PDF file.";
-            pdfInput.value = "";
-            return;
-        }
-
-        if (file.size > MAX_FILE_SIZE) {
-            if (pdfError) pdfError.textContent = "PDF size must not exceed 50 MB.";
-            pdfInput.value = "";
-            return;
-        }
-
-        pdfRenderRequest++;
-        if (currentPdfURL) URL.revokeObjectURL(currentPdfURL);
-
-        currentPdfFile = file;
-        currentPdfURL = URL.createObjectURL(file);
-        savedPdfToVaultId = null;
-
-        if (pdfFileName) pdfFileName.textContent = "Selected: " + file.name;
-        if (pdfDownloadButton) {
-            pdfDownloadButton.href = currentPdfURL;
-            pdfDownloadButton.download = file.name;
-        }
-        if (savePdfToVaultButton) {
-            savePdfToVaultButton.disabled = false;
-            savePdfToVaultButton.innerHTML = '<i class="fa-solid fa-box-archive"></i> Save to Temporary Vault';
-        }
-        if (pdfViewerSection) pdfViewerSection.style.display = "block";
-
-        recordActivity(
-            "PDF Uploaded for Preview",
-            file.name + " was opened in PDF Preview.",
-            "fa-solid fa-file-pdf"
-        );
-
-        await renderPdfPages(file);
-
-        if (pdfViewerSection) {
-            pdfViewerSection.scrollIntoView({
-                behavior: "smooth",
-                block: "start"
-            });
-        }
-    });
-}
-
-if (pdfDownloadButton) {
-    pdfDownloadButton.addEventListener("click", function() {
-        if (!currentPdfFile || !currentPdfURL) return;
-        recordActivity(
-            "PDF Downloaded",
-            currentPdfFile.name + " was downloaded from PDF Preview.",
-            "fa-solid fa-download"
-        );
-    });
-}
-
-function saveCurrentPdfToVault() {
-    if (!currentPdfFile) {
-        alert("Please select a PDF before saving.");
-        return;
-    }
-
-    if (savedPdfToVaultId) {
-        const existingFile = vaultFiles.find(function(file) {
-            return file.id === savedPdfToVaultId && file.expiryTime > Date.now();
-        });
-        if (existingFile) {
-            alert("This PDF has already been saved to the vault.");
-            return;
-        }
-        savedPdfToVaultId = null;
-    }
-
-    const saved = addFileToVault(currentPdfFile, "PDF Preview");
-    if (!saved) return;
-
-    const savedFile = vaultFiles[vaultFiles.length - 1];
-    savedPdfToVaultId = savedFile.id;
-
-    alert(
-        "PDF successfully added to your Temporary File Vault!\n\n" +
-        "File: " + currentPdfFile.name + "\n" +
-        "Expiry: 3 hours from now."
-    );
-
-    if (savePdfToVaultButton) {
-        savePdfToVaultButton.innerHTML = '<i class="fa-solid fa-check"></i> Saved to Vault';
-    }
-}
-
-function clearPdfPreview() {
-    pdfRenderRequest++;
-
-    if (currentPdfURL) {
-        URL.revokeObjectURL(currentPdfURL);
-        currentPdfURL = null;
-    }
-
-    currentPdfFile = null;
-    savedPdfToVaultId = null;
-
-    if (pdfInput) pdfInput.value = "";
-    if (pdfFileName) pdfFileName.textContent = "No PDF selected";
-    if (pdfError) pdfError.textContent = "";
-
-    if (pdfDownloadButton) {
-        pdfDownloadButton.removeAttribute("href");
-        pdfDownloadButton.removeAttribute("download");
-    }
-
-    if (savePdfToVaultButton) {
-        savePdfToVaultButton.disabled = true;
-        savePdfToVaultButton.innerHTML = '<i class="fa-solid fa-box-archive"></i> Save to Temporary Vault';
-    }
-
-    if (pdfCanvasContainer) {
-        pdfCanvasContainer.innerHTML = '<div class="pdf-render-placeholder">Your PDF pages will appear here.</div>';
-    }
-
-    if (pdfViewerSection) pdfViewerSection.style.display = "none";
-}
-
-const orderForm =
-    document.getElementById("orderForm");
-
-const ordersList =
-    document.getElementById("ordersList");
-
-const orderCount =
-    document.getElementById("orderCount");
-
-const orderSearchInput =
-    document.getElementById("orderSearchInput");
-
-const orderSearchMessage =
-    document.getElementById("orderSearchMessage");
+const orderForm = document.getElementById("orderForm");
+const ordersList = document.getElementById("ordersList");
+const orderCount = document.getElementById("orderCount");
+const orderSearchInput = document.getElementById("orderSearchInput");
+const orderSearchMessage = document.getElementById("orderSearchMessage");
 
 function generateTrackingId() {
 
@@ -1800,11 +1701,9 @@ function generateTrackingId() {
     const randomPart =
         Math.random().toString(36).substring(2, 7).toUpperCase();
 
-    const trackingId =
-        "AFA-" + datePart + "-" + randomPart;
+    const trackingId = "AFA-" + datePart + "-" + randomPart;
 
     const exists = printingOrders.some(function(order) {
-
         return order.trackingId === trackingId;
     });
 
@@ -1819,32 +1718,14 @@ if (orderForm) {
 
         if (isPlacingOrder) return;
 
-        const documentInput =
-            document.getElementById("orderVaultFile");
-
-        const serviceInput =
-            document.getElementById("orderService");
-
-        const copiesInput =
-            document.getElementById("orderCopies");
-
-        const pagesInput =
-            document.getElementById("orderPages");
-
-        const orientationInput =
-            document.getElementById("orderOrientation");
-
-        const notesInput =
-            document.getElementById("orderNotes");
-
-        const sidesInput =
-            document.getElementById("orderSides");
-
-        const bindingInput =
-            document.getElementById("orderBinding");
-
-        const submitButton =
-            document.getElementById("placeOrderButton");
+        const documentInput = document.getElementById("orderVaultFile");
+        const serviceInput = document.getElementById("orderService");
+        const copiesInput = document.getElementById("orderCopies");
+        const pagesInput = document.getElementById("orderPages");
+        const orientationInput = document.getElementById("orderOrientation");
+        const notesInput = document.getElementById("orderNotes");
+        const sidesInput = document.getElementById("orderSides");
+        const submitButton = document.getElementById("placeOrderButton");
 
         if (
             !documentInput ||
@@ -1853,10 +1734,8 @@ if (orderForm) {
             !pagesInput ||
             !orientationInput ||
             !notesInput ||
-            !sidesInput ||
-            !bindingInput
+            !sidesInput
         ) {
-
             alert("Some order form fields are missing.");
             return;
         }
@@ -1880,14 +1759,13 @@ if (orderForm) {
 
         const service = serviceInput.value;
         const copies = Number(copiesInput.value);
-        let pageCount = Number(pagesInput.value);
+        const pageCount = Number(pagesInput.value);
         const orientation = orientationInput.value;
         const notes = notesInput.value.trim();
         const sides = sidesInput.value;
-        const binding = bindingInput.value;
+        const binding = "None";
 
         if (!service) {
-
             alert("Please select a printing type.");
             return;
         }
@@ -1897,11 +1775,7 @@ if (orderForm) {
             copies < 1 ||
             copies > 500
         ) {
-
-            alert(
-                "Enter a valid number of copies (1–500)."
-            );
-
+            alert("Enter a valid number of copies (1–500).");
             return;
         }
 
@@ -1918,71 +1792,47 @@ if (orderForm) {
         isPlacingOrder = true;
 
         if (submitButton) {
-
             submitButton.disabled = true;
-
             submitButton.innerHTML =
                 '<i class="fa-solid fa-spinner fa-spin"></i> Processing...';
         }
 
         try {
-            pageCount = Number(pagesInput.value);
 
             if (
-                !Number.isInteger(pageCount) ||
-                pageCount < 1 ||
-                pageCount > 10000
+                !vaultFiles.some(function(file) {
+                    return file.id === selectedFile.id &&
+                        file.expiryTime > Date.now();
+                })
             ) {
-                alert("Enter a valid number of pages (1–10,000).");
-                pagesInput.focus();
+                alert("The selected document has expired. Please select another.");
+                refreshOrderVaultDropdown();
                 return;
             }
 
             selectedFile.detectedPages = pageCount;
 
-            const fileStillExists = vaultFiles.some(function(file) {
-
-                return file.id === selectedFile.id &&
-                    file.expiryTime > Date.now();
-            });
-
-            if (!fileStillExists) {
-
-                alert(
-                    "The selected document has expired. Please select another."
-                );
-
-                refreshOrderVaultDropdown();
-                return;
-            }
-
-            const cost = pageCount ? calculatePrintingCost({
+            const cost = calculatePrintingCost({
                 pages: pageCount,
                 copies: copies,
                 service: service,
                 sides: sides,
                 binding: binding
-            }) : null;
+            });
 
-            if (pageCount && !cost) {
+            if (!cost) {
                 alert("Unable to calculate the printing cost.");
                 return;
             }
 
-            const orderCost = cost;
-
-            const studentName =
-                document.getElementById("resul_log");
-
-            const studentRoll =
-                document.getElementById("resul_log1");
+            const studentName = document.getElementById("resul_log");
+            const studentRoll = document.getElementById("resul_log1");
 
             const trackingId = generateTrackingId();
 
             const order = {
 
                 id: generateFileId(),
-
                 trackingId: trackingId,
 
                 studentName: studentName ?
@@ -1992,31 +1842,21 @@ if (orderForm) {
                     studentRoll.textContent : "",
 
                 documentId: selectedFile.id,
-
                 documentName: selectedFile.name,
 
                 service: service,
-
                 copies: copies,
-
                 pages: pageCount,
-
                 pageCountPending: false,
-
-                printedPages: orderCost.printedPages,
+                printedPages: cost.printedPages,
 
                 orientation: orientation,
-
                 sides: sides,
-
                 binding: binding,
 
-                printingCharge: orderCost.printingCharge,
-
-                finishingCharge: orderCost.finishingCharge,
-
-                estimatedCost: orderCost.total,
-
+                printingCharge: cost.printingCharge,
+                finishingCharge: cost.finishingCharge,
+                estimatedCost: cost.total,
                 pricePending: false,
 
                 notes: notes,
@@ -2037,9 +1877,7 @@ if (orderForm) {
                 "Printing Order Placed",
                 "Order " + trackingId +
                 " placed for " + selectedFile.name +
-                (cost ?
-                    ". Estimated cost: " + formatCurrency(cost.total) :
-                    ". Page count and final price require counter confirmation."),
+                ". Estimated cost: " + formatCurrency(cost.total),
                 "fa-solid fa-truck-fast"
             );
 
@@ -2049,10 +1887,6 @@ if (orderForm) {
 
             if (sidesInput) {
                 sidesInput.value = "Single-sided";
-            }
-
-            if (bindingInput) {
-                bindingInput.value = "None";
             }
 
             const pageDisplay =
@@ -2074,13 +1908,10 @@ if (orderForm) {
             }
 
             latestEstimate = null;
-
             pageCountRequest++;
 
             updateEstimateDisplay();
-
             updateSelectedOrderFileInfo();
-
             refreshOrderVaultDropdown();
 
             activeOrderSearch = "";
@@ -2090,7 +1921,6 @@ if (orderForm) {
             }
 
             if (orderSearchMessage) {
-
                 orderSearchMessage.textContent = "";
                 orderSearchMessage.style.color = "";
             }
@@ -2098,23 +1928,12 @@ if (orderForm) {
             displayOrders();
             displayCostOrderHistory();
             refreshQrOrderDropdown();
+
             selectedQrOrderId = order.id;
             renderQrPass(order.id);
 
-            alert(
-                "Your demo order has been placed successfully!\\n\\n" +
-                "Document: " + selectedFile.name + "\\n" +
-                "Pages: " + (pageCount || "Pending confirmation") + "\\n" +
-                "Copies: " + copies + "\\n" +
-                (cost ?
-                    "Printed pages: " + cost.printedPages + "\\n" +
-                    "Printing: " + formatCurrency(cost.printingCharge) + "\\n" +
-                    "Finishing: " + formatCurrency(cost.finishingCharge) + "\\n" +
-                    "Estimated Total: " + formatCurrency(cost.total) + "\\n\\n" :
-                    "Page count and final printing charges will be confirmed by the printing counter.\\n\\n") +
-                "Tracking ID: " + trackingId
-            );
-
+            // Direct navigation to Cost Estimator.
+            // No successful-order confirmation popup.
             showFeature("costEstimatorSection");
 
         } catch (error) {
@@ -2131,996 +1950,1406 @@ if (orderForm) {
             isPlacingOrder = false;
 
             if (submitButton) {
-
                 submitButton.disabled = false;
-
                 submitButton.innerHTML =
-                    '<i class="fa-solid fa-plus"></i> Place Demo Order';
+                    '<i class="fa-solid fa-paper-plane"></i> Place Order';
             }
         }
     });
-}
 
-function getOrderBadgeClass(statusIndex) {
 
-    if (statusIndex === 4) return "completed";
+    /* ==========================================
+       ORDER STATUS BADGE
+    ========================================== */
 
-    if (statusIndex === 3) return "ready";
+    function getOrderBadgeClass(statusIndex) {
 
-    return "";
-}
+        if (statusIndex === 4) return "completed";
+        if (statusIndex === 3) return "ready";
 
-function createOrderTimeline(order) {
+        return "";
+    }
 
-    const timeline = document.createElement("div");
 
-    timeline.className = "order-timeline";
+    /* ==========================================
+       ORDER TIMELINE
+    ========================================== */
 
-    ORDER_STATUSES.forEach(function(status, index) {
+    function createOrderTimeline(order) {
 
-        const step = document.createElement("div");
+        const timeline = document.createElement("div");
+        timeline.className = "order-timeline";
 
-        step.className = "timeline-step";
+        ORDER_STATUSES.forEach(function(status, index) {
 
-        if (index < order.statusIndex) {
+            const step = document.createElement("div");
+            step.className = "timeline-step";
 
-            step.classList.add("completed");
+            if (index < order.statusIndex) {
+                step.classList.add("completed");
+            } else if (index === order.statusIndex) {
+                step.classList.add("current");
+            }
 
-        } else if (index === order.statusIndex) {
+            const circle = document.createElement("div");
+            circle.className = "timeline-circle";
 
-            step.classList.add("current");
-        }
+            const icon = document.createElement("i");
 
-        const circle = document.createElement("div");
-        circle.className = "timeline-circle";
+            icon.className = index < order.statusIndex ?
+                "fa-solid fa-check" :
+                ORDER_STATUS_ICONS[index];
 
-        const icon = document.createElement("i");
+            circle.appendChild(icon);
 
-        icon.className = index < order.statusIndex ?
-            "fa-solid fa-check" :
-            ORDER_STATUS_ICONS[index];
+            const label = document.createElement("strong");
+            label.textContent = status;
 
-        circle.appendChild(icon);
+            const timestamp = document.createElement("small");
 
-        const label = document.createElement("strong");
-        label.textContent = status;
-
-        const timestamp = document.createElement("small");
-
-        const historyEntry = order.statusHistory.find(function(item) {
-
-            return item.status === status;
-        });
-
-        timestamp.textContent = historyEntry ?
-            new Date(historyEntry.timestamp).toLocaleTimeString(
-                "en-IN", {
-                    hour: "2-digit",
-                    minute: "2-digit"
+            const historyEntry = (order.statusHistory || []).find(
+                function(item) {
+                    return item.status === status;
                 }
-            ) :
-            "Pending";
-
-        step.append(circle, label, timestamp);
-
-        timeline.appendChild(step);
-    });
-
-    return timeline;
-}
-
-function createOrderCard(order) {
-
-    const card = document.createElement("article");
-
-    card.className = "order-card";
-    card.id = "order-" + order.id;
-
-    const top = document.createElement("div");
-    top.className = "order-card-top";
-
-    const titleGroup = document.createElement("div");
-
-    const title = document.createElement("h3");
-    title.textContent = order.documentName;
-
-    const tracking = document.createElement("span");
-    tracking.className = "order-tracking-id";
-    tracking.textContent =
-        "Tracking ID: " + order.trackingId;
-
-    titleGroup.append(title, tracking);
-
-    const badge = document.createElement("span");
-
-    badge.className =
-        "order-status-badge " +
-        getOrderBadgeClass(order.statusIndex);
-
-    const badgeIcon = document.createElement("i");
-
-    badgeIcon.className =
-        order.statusIndex === 4 ?
-        "fa-solid fa-circle-check" :
-        "fa-solid fa-clock";
-
-    badge.append(
-        badgeIcon,
-        document.createTextNode(
-            ORDER_STATUSES[order.statusIndex]
-        )
-    );
-
-    top.append(titleGroup, badge);
-
-    const details = document.createElement("div");
-
-    details.className = "order-details-grid";
-
-    const detailItems = [
-        ["PRINT TYPE", order.service],
-        ["COPIES", order.copies],
-        ["DOCUMENT PAGES", order.pageCountPending ? "Pending confirmation" : order.pages],
-        ["PRINTED PAGES", order.pageCountPending ? "Pending confirmation" : order.printedPages],
-        ["ORIENTATION", order.orientation],
-        ["PRINTING SIDES", order.sides || "Single-sided"],
-        ["FINISHING", order.binding || "None"]
-    ];
-
-    detailItems.forEach(function(item) {
-
-        const detail = document.createElement("div");
-        detail.className = "order-detail-item";
-
-        const label = document.createElement("small");
-        label.textContent = item[0];
-
-        const value = document.createElement("strong");
-        value.textContent = item[1];
-
-        detail.append(label, value);
-
-        details.appendChild(detail);
-    });
-
-    card.append(top, details);
-
-    const priceBreakdown = document.createElement("div");
-
-    priceBreakdown.className = "order-price-breakdown";
-
-    priceBreakdown.innerHTML = `
-        <div>
-            <span>Printing charge</span>
-            <strong>${formatCurrency(order.printingCharge)}</strong>
-        </div>
-
-        <div>
-            <span>Finishing charge</span>
-            <strong>${formatCurrency(order.finishingCharge)}</strong>
-        </div>
-
-        <div class="order-price-total">
-            <span>Estimated Total</span>
-            <strong>${order.pricePending ? "To be confirmed" : formatCurrency(order.estimatedCost)}</strong>
-        </div>
-    `;
-
-    card.appendChild(priceBreakdown);
-
-    if (order.notes) {
-
-        const notes = document.createElement("div");
-        notes.className = "order-notes";
-
-        const notesIcon = document.createElement("i");
-        notesIcon.className = "fa-solid fa-note-sticky";
-
-        notes.append(
-            notesIcon,
-            document.createTextNode(" " + order.notes)
-        );
-
-        card.appendChild(notes);
-    }
-
-    const progressHeading = document.createElement("div");
-
-    progressHeading.className = "order-progress-heading";
-
-    const progressTitle = document.createElement("strong");
-    progressTitle.textContent = "Order Progress";
-
-    const progressNumber = document.createElement("span");
-
-    progressNumber.textContent =
-        Math.round(
-            (order.statusIndex + 1) /
-            ORDER_STATUSES.length * 100
-        ) + "% Complete";
-
-    progressHeading.append(progressTitle, progressNumber);
-
-    const timeline = createOrderTimeline(order);
-
-    const footer = document.createElement("div");
-    footer.className = "order-card-footer";
-
-    const created = document.createElement("small");
-
-    created.textContent =
-        "Placed: " + formatOrderDate(order.createdAt);
-
-    const buttons = document.createElement("div");
-
-    const advanceButton = document.createElement("button");
-
-    advanceButton.type = "button";
-    advanceButton.className = "demo-status-button";
-
-    if (order.statusIndex === ORDER_STATUSES.length - 1) {
-
-        advanceButton.disabled = true;
-
-        advanceButton.innerHTML =
-            '<i class="fa-solid fa-check"></i> Order Completed';
-
-    } else {
-
-        advanceButton.innerHTML =
-            '<i class="fa-solid fa-arrow-right"></i> Advance Demo Status';
-
-        advanceButton.addEventListener("click", function() {
-
-            advanceOrderStatus(order.id);
-        });
-    }
-
-    const deleteButton = document.createElement("button");
-
-    deleteButton.type = "button";
-    deleteButton.className = "delete-order-button";
-
-    deleteButton.innerHTML =
-        '<i class="fa-solid fa-trash"></i> Remove';
-
-    deleteButton.addEventListener("click", function() {
-
-        deleteOrder(order.id);
-    });
-
-    buttons.append(advanceButton, deleteButton);
-
-    footer.append(created, buttons);
-
-    card.append(progressHeading, timeline, footer);
-
-    return card;
-}
-
-function displayOrders() {
-
-    if (!ordersList || !orderCount) return;
-
-    ordersList.innerHTML = "";
-
-    let filteredOrders = printingOrders;
-
-    if (activeOrderSearch) {
-
-        filteredOrders = printingOrders.filter(function(order) {
-
-            return order.trackingId.toLowerCase().includes(
-                activeOrderSearch.toLowerCase()
             );
+
+            timestamp.textContent = historyEntry ?
+                new Date(historyEntry.timestamp).toLocaleTimeString(
+                    "en-IN", {
+                        hour: "2-digit",
+                        minute: "2-digit"
+                    }
+                ) :
+                "Pending";
+
+            step.append(circle, label, timestamp);
+            timeline.appendChild(step);
         });
+
+        return timeline;
     }
 
-    orderCount.textContent =
-        printingOrders.length +
-        (printingOrders.length === 1 ? " Order" : " Orders");
 
-    if (!filteredOrders.length) {
+    /* ==========================================
+       ORDER CARD
+    ========================================== */
 
-        const empty = document.createElement("div");
+    function createOrderCard(order) {
 
-        empty.className = "orders-empty";
+        const card = document.createElement("article");
 
-        const icon = document.createElement("i");
-        icon.className = "fa-solid fa-box-open";
+        card.className = "order-card";
+        card.id = "order-" + order.id;
+
+        const top = document.createElement("div");
+        top.className = "order-card-top";
+
+        const titleGroup = document.createElement("div");
 
         const title = document.createElement("h3");
+        title.textContent = order.documentName;
 
-        const description = document.createElement("p");
+        const tracking = document.createElement("span");
+        tracking.className = "order-tracking-id";
+        tracking.textContent = "Tracking ID: " + order.trackingId;
+
+        titleGroup.append(title, tracking);
+
+        const badge = document.createElement("span");
+
+        badge.className =
+            "order-status-badge " +
+            getOrderBadgeClass(order.statusIndex);
+
+        const badgeIcon = document.createElement("i");
+
+        badgeIcon.className =
+            order.statusIndex === 4 ?
+            "fa-solid fa-circle-check" :
+            "fa-solid fa-clock";
+
+        badge.append(
+            badgeIcon,
+            document.createTextNode(
+                ORDER_STATUSES[order.statusIndex]
+            )
+        );
+
+        top.append(titleGroup, badge);
+
+        const details = document.createElement("div");
+        details.className = "order-details-grid";
+
+        const detailItems = [
+            ["PRINT TYPE", order.service],
+            ["COPIES", order.copies],
+            [
+                "DOCUMENT PAGES",
+                order.pageCountPending ? "Pending confirmation" : order.pages
+            ],
+            [
+                "PRINTED PAGES",
+                order.pageCountPending ? "Pending confirmation" : order.printedPages
+            ],
+            ["ORIENTATION", order.orientation],
+            ["PRINTING SIDES", order.sides || "Single-sided"],
+            ["FINISHING", order.binding || "None"]
+        ];
+
+        detailItems.forEach(function(item) {
+
+            const detail = document.createElement("div");
+            detail.className = "order-detail-item";
+
+            const label = document.createElement("small");
+            label.textContent = item[0];
+
+            const value = document.createElement("strong");
+            value.textContent = String(item[1] ?? "—");
+
+            detail.append(label, value);
+            details.appendChild(detail);
+        });
+
+        card.append(top, details);
+
+        const priceBreakdown = document.createElement("div");
+        priceBreakdown.className = "order-price-breakdown";
+
+        const printingRow = document.createElement("div");
+        printingRow.innerHTML = `
+        <span>Printing charge</span>
+        <strong>${formatCurrency(order.printingCharge)}</strong>
+    `;
+
+        const finishingRow = document.createElement("div");
+        finishingRow.innerHTML = `
+        <span>Finishing charge</span>
+        <strong>${formatCurrency(order.finishingCharge)}</strong>
+    `;
+
+        const totalRow = document.createElement("div");
+        totalRow.className = "order-price-total";
+
+        totalRow.innerHTML = `
+        <span>Estimated Total</span>
+        <strong>${
+            order.pricePending
+                ? "To be confirmed"
+                : formatCurrency(order.estimatedCost)
+        }</strong>
+    `;
+
+        priceBreakdown.append(
+            printingRow,
+            finishingRow,
+            totalRow
+        );
+
+        card.appendChild(priceBreakdown);
+
+        if (order.notes) {
+
+            const notes = document.createElement("div");
+            notes.className = "order-notes";
+
+            const notesIcon = document.createElement("i");
+            notesIcon.className = "fa-solid fa-note-sticky";
+
+            notes.append(
+                notesIcon,
+                document.createTextNode(" " + order.notes)
+            );
+
+            card.appendChild(notes);
+        }
+
+        const progressHeading = document.createElement("div");
+        progressHeading.className = "order-progress-heading";
+
+        const progressTitle = document.createElement("strong");
+        progressTitle.textContent = "Order Progress";
+
+        const progressNumber = document.createElement("span");
+
+        progressNumber.textContent =
+            Math.round(
+                (order.statusIndex + 1) /
+                ORDER_STATUSES.length * 100
+            ) + "% Complete";
+
+        progressHeading.append(progressTitle, progressNumber);
+
+        const timeline = createOrderTimeline(order);
+
+        const footer = document.createElement("div");
+        footer.className = "order-card-footer";
+
+        const created = document.createElement("small");
+
+        created.textContent =
+            "Placed: " + formatOrderDate(order.createdAt);
+
+        const buttons = document.createElement("div");
+
+        const advanceButton = document.createElement("button");
+
+        advanceButton.type = "button";
+        advanceButton.className = "demo-status-button";
+
+        if (order.statusIndex >= ORDER_STATUSES.length - 1) {
+
+            advanceButton.disabled = true;
+
+            advanceButton.innerHTML =
+                '<i class="fa-solid fa-check"></i> Order Completed';
+
+        } else {
+
+            advanceButton.innerHTML =
+                '<i class="fa-solid fa-arrow-right"></i> Advance Demo Status';
+
+            advanceButton.addEventListener("click", function() {
+                advanceOrderStatus(order.id);
+            });
+        }
+
+        const deleteButton = document.createElement("button");
+
+        deleteButton.type = "button";
+        deleteButton.className = "delete-order-button";
+
+        deleteButton.innerHTML =
+            '<i class="fa-solid fa-trash"></i> Remove';
+
+        deleteButton.addEventListener("click", function() {
+            deleteOrder(order.id);
+        });
+
+        buttons.append(advanceButton, deleteButton);
+        footer.append(created, buttons);
+
+        card.append(progressHeading, timeline, footer);
+
+        return card;
+    }
+
+
+    /* ==========================================
+       DISPLAY ORDERS
+    ========================================== */
+
+    function displayOrders() {
+
+        if (!ordersList || !orderCount) return;
+
+        ordersList.innerHTML = "";
+
+        let filteredOrders = printingOrders;
 
         if (activeOrderSearch) {
 
-            title.textContent = "No Matching Order Found";
+            filteredOrders = printingOrders.filter(function(order) {
 
-            description.textContent =
-                "Check your tracking ID and try again.";
-
-        } else {
-
-            title.textContent = "No Orders Yet";
-
-            description.textContent =
-                "Your printing orders will appear here after you place a request.";
+                return order.trackingId.toLowerCase().includes(
+                    activeOrderSearch.toLowerCase()
+                );
+            });
         }
 
-        empty.append(icon, title, description);
+        orderCount.textContent =
+            printingOrders.length +
+            (printingOrders.length === 1 ? " Order" : " Orders");
 
-        ordersList.appendChild(empty);
+        if (!filteredOrders.length) {
 
-        return;
+            const empty = document.createElement("div");
+            empty.className = "orders-empty";
+
+            const icon = document.createElement("i");
+            icon.className = "fa-solid fa-box-open";
+
+            const title = document.createElement("h3");
+            const description = document.createElement("p");
+
+            if (activeOrderSearch) {
+
+                title.textContent = "No Matching Order Found";
+
+                description.textContent =
+                    "Check your tracking ID and try again.";
+
+            } else {
+
+                title.textContent = "No Orders Yet";
+
+                description.textContent =
+                    "Your printing orders will appear here after you place a request.";
+            }
+
+            empty.append(icon, title, description);
+            ordersList.appendChild(empty);
+
+            return;
+        }
+
+        filteredOrders.forEach(function(order) {
+            ordersList.appendChild(createOrderCard(order));
+        });
     }
 
-    filteredOrders.forEach(function(order) {
 
-        ordersList.appendChild(createOrderCard(order));
-    });
-}
+    /* ==========================================
+       ADVANCE ORDER STATUS
+    ========================================== */
 
-function advanceOrderStatus(orderId) {
+    function advanceOrderStatus(orderId) {
 
-    const order = printingOrders.find(function(item) {
+        const order = printingOrders.find(function(item) {
+            return item.id === orderId;
+        });
 
-        return item.id === orderId;
-    });
+        if (!order) return;
 
-    if (!order) return;
+        if (order.statusIndex >= ORDER_STATUSES.length - 1) {
+            return;
+        }
 
-    if (order.statusIndex >= ORDER_STATUSES.length - 1) {
-        return;
+        const previousStatus =
+            ORDER_STATUSES[order.statusIndex];
+
+        order.statusIndex++;
+
+        const newStatus =
+            ORDER_STATUSES[order.statusIndex];
+
+        const updateTime = new Date();
+
+        if (!Array.isArray(order.statusHistory)) {
+            order.statusHistory = [];
+        }
+
+        order.statusHistory.push({
+            status: newStatus,
+            timestamp: updateTime
+        });
+
+        recordActivity(
+            "Printing Order Updated",
+            order.trackingId + " changed from " +
+            previousStatus + " to " + newStatus + ".",
+            "fa-solid fa-truck-fast"
+        );
+
+        displayOrders();
+        displayCostOrderHistory();
+
+        refreshQrOrderDropdown();
+        renderQrPass(order.id);
     }
 
-    const previousStatus =
-        ORDER_STATUSES[order.statusIndex];
 
-    order.statusIndex++;
+    /* ==========================================
+       DELETE ORDER
+    ========================================== */
 
-    const newStatus =
-        ORDER_STATUSES[order.statusIndex];
+    function deleteOrder(orderId) {
 
-    const updateTime = new Date();
+        const order = printingOrders.find(function(item) {
+            return item.id === orderId;
+        });
 
-    order.statusHistory.push({
-        status: newStatus,
-        timestamp: updateTime
-    });
+        if (!order) return;
 
-    recordActivity(
-        "Printing Order Updated",
-        order.trackingId + " changed from " +
-        previousStatus + " to " + newStatus + ".",
-        "fa-solid fa-truck-fast"
-    );
+        const confirmed = confirm(
+            "Are you sure you want to remove order " +
+            order.trackingId +
+            " from this demo dashboard?"
+        );
 
-    displayOrders();
-    displayCostOrderHistory();
-}
+        if (!confirmed) return;
 
-function deleteOrder(orderId) {
+        printingOrders = printingOrders.filter(function(item) {
+            return item.id !== orderId;
+        });
 
-    const order = printingOrders.find(function(item) {
+        recordActivity(
+            "Printing Order Removed",
+            "Demo order " + order.trackingId +
+            " was removed from the dashboard.",
+            "fa-solid fa-trash"
+        );
 
-        return item.id === orderId;
-    });
+        displayOrders();
+        displayCostOrderHistory();
+        refreshQrOrderDropdown();
 
-    if (!order) return;
+        if (selectedQrOrderId === orderId) {
+            selectedQrOrderId = null;
+            clearQrPass();
+        }
 
-    const confirmed = confirm(
-        "Are you sure you want to remove order " +
-        order.trackingId +
-        " from this demo dashboard?"
-    );
+        updateCostEstimatorSummary();
+    }
 
-    if (!confirmed) return;
 
-    printingOrders = printingOrders.filter(function(item) {
+    /* ==========================================
+       ORDER SEARCH
+    ========================================== */
 
-        return item.id !== orderId;
-    });
+    function searchOrder() {
 
-    recordActivity(
-        "Printing Order Removed",
-        "Demo order " + order.trackingId +
-        " was removed from the dashboard.",
-        "fa-solid fa-trash"
-    );
+        if (!orderSearchInput || !orderSearchMessage) return;
 
-    displayOrders();
-    displayCostOrderHistory();
-    refreshQrOrderDropdown();
-    if (selectedQrOrderId === orderId) clearQrPass();
-}
+        const searchValue = orderSearchInput.value.trim();
 
-function searchOrder() {
+        orderSearchMessage.style.color = "";
 
-    if (!orderSearchInput || !orderSearchMessage) return;
+        if (!searchValue) {
 
-    const searchValue = orderSearchInput.value.trim();
+            orderSearchMessage.textContent =
+                "Please enter a tracking ID.";
 
-    orderSearchMessage.style.color = "";
+            return;
+        }
 
-    if (!searchValue) {
+        activeOrderSearch = searchValue.toUpperCase();
+
+        const matchingOrder = printingOrders.find(function(order) {
+
+            return order.trackingId.toLowerCase() ===
+                activeOrderSearch.toLowerCase();
+        });
+
+        if (!matchingOrder) {
+
+            orderSearchMessage.textContent =
+                "No order found with this tracking ID.";
+
+            orderSearchMessage.style.color = "#dc3545";
+
+            displayOrders();
+            return;
+        }
 
         orderSearchMessage.textContent =
-            "Please enter a tracking ID.";
+            "Order found successfully.";
 
-        return;
-    }
-
-    activeOrderSearch = searchValue.toUpperCase();
-
-    const matchingOrder = printingOrders.find(function(order) {
-
-        return order.trackingId.toLowerCase() ===
-            activeOrderSearch.toLowerCase();
-    });
-
-    if (!matchingOrder) {
-
-        orderSearchMessage.textContent =
-            "No order found with this tracking ID.";
-
-        orderSearchMessage.style.color = "#dc3545";
+        orderSearchMessage.style.color = "#16834b";
 
         displayOrders();
 
-        return;
-    }
+        const matchingCard =
+            document.getElementById("order-" + matchingOrder.id);
 
-    orderSearchMessage.textContent =
-        "Order found successfully.";
+        if (matchingCard) {
 
-    orderSearchMessage.style.color = "#16834b";
-
-    displayOrders();
-
-    const matchingCard =
-        document.getElementById("order-" + matchingOrder.id);
-
-    if (matchingCard) {
-
-        matchingCard.scrollIntoView({
-            behavior: "smooth",
-            block: "center"
-        });
-    }
-}
-
-function clearOrderSearch() {
-
-    activeOrderSearch = "";
-
-    if (orderSearchInput) {
-        orderSearchInput.value = "";
-    }
-
-    if (orderSearchMessage) {
-
-        orderSearchMessage.textContent = "";
-        orderSearchMessage.style.color = "";
-    }
-
-    displayOrders();
-}
-
-const feedbackForm = document.getElementById("feedbackForm");
-const feedbackList = document.getElementById("feedbackList");
-const feedbackCount = document.getElementById("feedbackCount");
-const feedbackStatus = document.getElementById("feedbackMessageStatus");
-const submittedFeedback = [];
-
-function renderSubmittedFeedback() {
-    if (!feedbackList || !feedbackCount) return;
-
-    feedbackCount.textContent = submittedFeedback.length +
-        (submittedFeedback.length === 1 ? " Response" : " Responses");
-
-    if (!submittedFeedback.length) {
-        feedbackList.innerHTML = '<div class="orders-empty"><i class="fa-solid fa-comments"></i><h3>No Feedback Yet</h3><p>Your submitted feedback will appear here.</p></div>';
-        return;
-    }
-
-    feedbackList.innerHTML = "";
-    submittedFeedback.forEach(function(item) {
-        const entry = document.createElement("article");
-        entry.className = "feedback-entry";
-
-        const top = document.createElement("div");
-        top.className = "feedback-entry-top";
-
-        const category = document.createElement("strong");
-        category.textContent = item.category;
-
-        const rating = document.createElement("small");
-        rating.textContent = "Rating: " + item.rating + "/5";
-
-        const message = document.createElement("p");
-        message.textContent = item.message;
-
-        const date = document.createElement("small");
-        date.textContent = item.date;
-        date.style.display = "block";
-        date.style.marginTop = "9px";
-
-        top.append(category, rating);
-        entry.append(top, message, date);
-        feedbackList.appendChild(entry);
-    });
-}
-
-if (feedbackForm) {
-    feedbackForm.addEventListener("submit", function(event) {
-        event.preventDefault();
-
-        const category = document.getElementById("feedbackCategory");
-        const rating = document.getElementById("feedbackRating");
-        const message = document.getElementById("feedbackMessage");
-
-        if (!category || !rating || !message) return;
-
-        const feedbackText = message.value.trim();
-        if (!category.value || !rating.value || !feedbackText) {
-            if (feedbackStatus) feedbackStatus.textContent = "Please complete all feedback fields.";
-            return;
-        }
-
-        submittedFeedback.unshift({
-            category: category.value,
-            rating: rating.value,
-            message: feedbackText,
-            date: new Date().toLocaleString("en-IN")
-        });
-
-        renderSubmittedFeedback();
-        recordActivity(
-            "Feedback Submitted",
-            "Your feedback about " + category.value + " was submitted in this session.",
-            "fa-solid fa-comment-dots"
-        );
-
-        feedbackForm.reset();
-        if (feedbackStatus) feedbackStatus.textContent = "Thank you! Your feedback has been recorded for this session.";
-    });
-}
-
-function showFeature(featureId) {
-
-    const resultSection =
-        document.getElementById("resultSection");
-
-    const carouselSection =
-        document.getElementById("carouselSection");
-
-    if (resultSection) {
-        resultSection.style.display = "none";
-    }
-
-    if (carouselSection) {
-        carouselSection.style.display = "none";
-    }
-
-    document.querySelectorAll(".feature-section").forEach(
-        function(section) {
-
-            section.style.display = "none";
-        }
-    );
-
-    const selectedFeature =
-        document.getElementById(featureId);
-
-    if (selectedFeature) {
-
-        selectedFeature.style.display = "block";
-
-    } else {
-
-        console.warn(
-            "Dashboard feature not found:",
-            featureId
-        );
-    }
-
-    displayVaultFiles();
-    refreshOrderVaultDropdown();
-    displayRecentActivities();
-    displayOrders();
-    displayCostOrderHistory();
-    renderDashboardEstimate();
-    updateCostEstimatorSummary();
-
-    closeSidebar();
-
-    window.scrollTo(0, 0);
-}
-
-function showDashboard() {
-
-    const resultSection =
-        document.getElementById("resultSection");
-
-    const carouselSection =
-        document.getElementById("carouselSection");
-
-    if (resultSection) {
-        resultSection.style.display = "block";
-    }
-
-    if (carouselSection) {
-        carouselSection.style.display = "block";
-    }
-
-    document.querySelectorAll(".feature-section").forEach(
-        function(section) {
-
-            section.style.display = "none";
-        }
-    );
-
-    renderDashboardEstimate();
-
-    closeSidebar();
-
-    window.scrollTo(0, 0);
-}
-
-window.addEventListener("beforeunload", function() {
-
-    if (vaultTimer) {
-        clearInterval(vaultTimer);
-    }
-
-    if (currentPdfURL) {
-        URL.revokeObjectURL(currentPdfURL);
-    }
-
-    vaultFiles.forEach(function(file) {
-
-        if (file.url) {
-            URL.revokeObjectURL(file.url);
-        }
-    });
-});
-
-function refreshQrOrderDropdown() {
-    const select = document.getElementById("qrOrderSelect");
-    if (!select) return;
-    const previous = selectedQrOrderId || select.value;
-    select.innerHTML = "";
-    const placeholder = document.createElement("option");
-    placeholder.value = "";
-    placeholder.textContent = printingOrders.length ? "Select a printing order" : "No orders available yet";
-    select.appendChild(placeholder);
-    printingOrders.forEach(function(order) {
-        const option = document.createElement("option");
-        option.value = order.id;
-        option.textContent = order.trackingId + " — " + order.documentName;
-        select.appendChild(option);
-    });
-    if (printingOrders.some(order => order.id === previous)) {
-        select.value = previous;
-        renderQrPass(previous);
-    } else {
-        select.value = "";
-        clearQrPass();
-    }
-}
-
-function clearQrPass() {
-    const container = document.getElementById("qrCodeContainer");
-    if (container) container.innerHTML = '<div class="qr-placeholder"><i class="fa-solid fa-qrcode"></i><p>Your QR code will appear here</p></div>';
-    ["qrPassTrackingId", "qrPassDocument", "qrPassStudent", "qrPassRoll", "qrPassTotal", "qrPassStatus"].forEach(id => {
-        const el = document.getElementById(id);
-        if (el) el.textContent = id === "qrPassTrackingId" ? "No order selected" : "—";
-    });
-    ["printQrPassButton", "downloadQrPassButton"].forEach(id => {
-        const button = document.getElementById(id);
-        if (button) button.disabled = true;
-    });
-}
-
-function renderQrPass(orderId) {
-    const order = printingOrders.find(item => item.id === orderId);
-    if (!order) {
-        clearQrPass();
-        return;
-    }
-    selectedQrOrderId = order.id;
-    const values = {
-        qrPassTrackingId: order.trackingId,
-        qrPassDocument: order.documentName,
-        qrPassStudent: order.studentName,
-        qrPassRoll: order.rollNumber || "Not provided",
-        qrPassTotal: formatCurrency(order.estimatedCost),
-        qrPassStatus: ORDER_STATUSES[order.statusIndex]
-    };
-    Object.keys(values).forEach(id => {
-        const el = document.getElementById(id);
-        if (el) el.textContent = values[id];
-    });
-    const payload = JSON.stringify({
-        app: "Automation for Amenities - DEMO",
-        trackingId: order.trackingId,
-        student: order.studentName,
-        rollNumber: order.rollNumber,
-        document: order.documentName,
-        copies: order.copies,
-        pages: order.pages,
-        estimatedCost: order.estimatedCost,
-        status: ORDER_STATUSES[order.statusIndex],
-        createdAt: new Date(order.createdAt).toISOString(),
-        note: "Frontend demonstration only; verify order in dashboard."
-    });
-    const container = document.getElementById("qrCodeContainer");
-    if (container) {
-        container.innerHTML = "";
-        if (window.QRCode) {
-            new QRCode(container, {
-                text: payload,
-                width: 190,
-                height: 190,
-                correctLevel: QRCode.CorrectLevel.M
+            matchingCard.scrollIntoView({
+                behavior: "smooth",
+                block: "center"
             });
-        } else {
-            container.innerHTML = '<div class="qr-placeholder"><i class="fa-solid fa-triangle-exclamation"></i><p>QR library unavailable. Check your internet connection and reload.</p></div>';
         }
     }
-    ["printQrPassButton", "downloadQrPassButton"].forEach(id => {
-        const button = document.getElementById(id);
-        if (button) button.disabled = !window.QRCode;
-    });
-}
 
-function printQrPass() {
-    const order = printingOrders.find(item => item.id === selectedQrOrderId);
-    if (!order) return;
-    const qrCanvas = document.querySelector("#qrCodeContainer canvas");
-    const qrImage = document.querySelector("#qrCodeContainer img");
-    const imageUrl = qrCanvas ? qrCanvas.toDataURL("image/png") : (qrImage ? qrImage.src : "");
-    if (!imageUrl) {
-        alert("QR code is not ready yet.");
-        return;
+    function clearOrderSearch() {
+
+        activeOrderSearch = "";
+
+        if (orderSearchInput) {
+            orderSearchInput.value = "";
+        }
+
+        if (orderSearchMessage) {
+            orderSearchMessage.textContent = "";
+            orderSearchMessage.style.color = "";
+        }
+
+        displayOrders();
     }
-    const win = window.open("", "_blank", "width=600,height=750");
-    if (!win) {
-        alert("Please allow pop-ups to print your collection pass.");
-        return;
-    }
-    win.document.write(`<!doctype html><html><head><title>Collection Pass ${escapeHTML(order.trackingId)}</title><style>body{font-family:Arial,sans-serif;text-align:center;padding:28px;color:#071a36}img{width:230px;height:230px}h1{font-size:22px}.details{margin:20px auto;max-width:400px;text-align:left;line-height:1.8}.note{font-size:12px;color:#666}</style></head><body><h1>Automation for Amenities</h1><h2>QR Collection Pass - Demo</h2><img src="${imageUrl}" alt="QR Code"><div class="details"><b>Tracking ID:</b> ${escapeHTML(order.trackingId)}<br><b>Student:</b> ${escapeHTML(order.studentName)}<br><b>Document:</b> ${escapeHTML(order.documentName)}<br><b>Estimated total:</b> ${order.pricePending ? "To be confirmed" : formatCurrency(order.estimatedCost)}<br><b>Status:</b> ${escapeHTML(ORDER_STATUSES[order.statusIndex])}</div><p class="note">Frontend demonstration only. Not a payment receipt or verified collection token.</p><script>window.onload=()=>window.print()<\/script></body></html>`);
-    win.document.close();
-    recordActivity("QR Collection Pass Printed", "Demo pass for " + order.trackingId + " was sent to print.", "fa-solid fa-qrcode");
-}
 
-function downloadQrPass() {
-    const order = printingOrders.find(item => item.id === selectedQrOrderId);
-    if (!order) return;
-    const canvas = document.querySelector("#qrCodeContainer canvas");
-    const image = document.querySelector("#qrCodeContainer img");
-    const url = canvas ? canvas.toDataURL("image/png") : (image ? image.src : "");
-    if (!url) return;
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "Collection-Pass-" + order.trackingId + ".png";
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    recordActivity("QR Code Downloaded", "QR code for " + order.trackingId + " was downloaded.", "fa-solid fa-download");
-}
 
-function setupCampusFileSharing() {
-    const form = document.getElementById("campusShareForm");
-    if (form) form.addEventListener("submit", function(event) {
-        event.preventDefault();
-        const input = document.getElementById("campusFileInput");
-        const file = input && input.files ? input.files[0] : null;
-        if (!file) {
-            alert("Please choose a file to share.");
+    /* ==========================================
+       FEEDBACK
+    ========================================== */
+
+    const feedbackForm = document.getElementById("feedbackForm");
+    const feedbackList = document.getElementById("feedbackList");
+    const feedbackCount = document.getElementById("feedbackCount");
+    const feedbackStatus = document.getElementById("feedbackMessageStatus");
+
+    const submittedFeedback = [];
+
+    function renderSubmittedFeedback() {
+
+        if (!feedbackList || !feedbackCount) return;
+
+        feedbackCount.textContent =
+            submittedFeedback.length +
+            (submittedFeedback.length === 1 ? " Response" : " Responses");
+
+        if (!submittedFeedback.length) {
+
+            feedbackList.innerHTML = `
+            <div class="orders-empty">
+                <i class="fa-solid fa-comments"></i>
+                <h3>No Feedback Yet</h3>
+                <p>Your submitted feedback will appear here.</p>
+            </div>
+        `;
+
             return;
         }
-        const error = validateVaultFile(file);
-        if (error) {
-            alert(error);
-            return;
-        }
-        const title = document.getElementById("campusFileTitle").value.trim() || file.name;
-        const subject = document.getElementById("campusFileSubject").value;
-        const description = document.getElementById("campusFileDescription").value.trim();
-        const record = {
-            id: generateFileId(),
-            name: file.name,
-            title,
-            subject,
-            description,
-            size: file.size,
-            file,
-            url: URL.createObjectURL(file),
-            uploader: (document.getElementById("resul_log") || {}).textContent || "Student",
-            roll: (document.getElementById("resul_log1") || {}).textContent || "",
-            createdAt: Date.now(),
-            expiryTime: Date.now() + VAULT_DURATION
-        };
-        campusSharedFiles.unshift(record);
-        recordActivity("File Shared to Campus Library", title + " was added to the local campus sharing demo.", "fa-solid fa-share-nodes");
-        form.reset();
-        renderCampusFiles();
-    });
-    ["campusFileSearch", "campusSubjectFilter"].forEach(id => {
-        const el = document.getElementById(id);
-        if (el) el.addEventListener(id === "campusFileSearch" ? "input" : "change", renderCampusFiles);
-    });
-}
 
-function removeExpiredCampusFiles() {
-    const now = Date.now();
-    const expired = campusSharedFiles.filter(file => file.expiryTime <= now);
-    expired.forEach(file => {
-        URL.revokeObjectURL(file.url);
-        recordActivity("Campus Shared File Expired", file.name + " expired after 3 hours.", "fa-solid fa-hourglass-end");
-    });
-    campusSharedFiles = campusSharedFiles.filter(file => file.expiryTime > now);
-}
+        feedbackList.innerHTML = "";
 
-function renderCampusFiles() {
-    const list = document.getElementById("campusFileList");
-    const count = document.getElementById("campusFileCount");
-    if (!list || !count) return;
-    removeExpiredCampusFiles();
-    const query = ((document.getElementById("campusFileSearch") || {}).value || "").trim().toLowerCase();
-    const category = (document.getElementById("campusSubjectFilter") || {}).value || "All";
-    const filtered = campusSharedFiles.filter(file =>
-        (category === "All" || file.subject === category) && [file.name, file.title, file.subject, file.description, file.uploader].join(" ").toLowerCase().includes(query)
-    );
-    count.textContent = campusSharedFiles.length + (campusSharedFiles.length === 1 ? " file" : " files");
-    if (!filtered.length) {
-        list.innerHTML = '<div class="orders-empty"><i class="fa-solid fa-folder-open"></i><h3>No matching files</h3><p>Try another search or add a new file.</p></div>';
-        return;
-    }
-    list.innerHTML = "";
-    filtered.forEach(file => {
-        const card = document.createElement("article");
-        card.className = "campus-file-item";
-        const icon = document.createElement("div");
-        icon.className = "campus-file-icon";
-        const iconEl = document.createElement("i");
-        const ext = file.name.split(".").pop().toLowerCase();
-        iconEl.className = ["pdf"].includes(ext) ? "fa-solid fa-file-pdf" : (["png", "jpg", "jpeg"].includes(ext) ? "fa-solid fa-file-image" : "fa-solid fa-file-lines");
-        icon.appendChild(iconEl);
-        const info = document.createElement("div");
-        info.className = "campus-file-info";
-        const title = document.createElement("h3");
-        title.textContent = file.title;
-        const meta = document.createElement("p");
-        meta.textContent = file.subject + " • " + formatFileSize(file.size) + " • Shared by " + file.uploader;
-        const desc = document.createElement("small");
-        desc.textContent = file.description || file.name;
-        const expiry = document.createElement("small");
-        expiry.className = "campus-expiry";
-        expiry.textContent = "Available for " + formatRemainingTime(file.expiryTime - Date.now());
-        info.append(title, meta, desc, expiry);
-        const actions = document.createElement("div");
-        actions.className = "campus-file-actions";
-        const view = document.createElement("a");
-        view.href = file.url;
-        view.target = "_blank";
-        view.rel = "noopener";
-        view.className = "vault-download";
-        view.title = "View shared file";
-        view.setAttribute("aria-label", "View " + file.name);
-        view.innerHTML = '<i class="fa-solid fa-eye"></i>';
+        submittedFeedback.forEach(function(item) {
 
-        const orderButton = document.createElement("button");
-        orderButton.type = "button";
-        orderButton.className = "campus-place-order-btn";
-        orderButton.innerHTML = '<i class="fa-solid fa-print"></i><span>Place This to Order</span>';
-        orderButton.addEventListener("click", () => placeCampusFileIntoOrder(file.id));
+            const entry = document.createElement("article");
+            entry.className = "feedback-entry";
 
-        actions.append(view, orderButton);
-        card.append(icon, info, actions);
-        list.appendChild(card);
-    });
-}
+            const top = document.createElement("div");
+            top.className = "feedback-entry-top";
 
-function placeCampusFileIntoOrder(sharedFileId) {
-    const sharedFile = campusSharedFiles.find(item =>
-        item.id === sharedFileId && item.expiryTime > Date.now()
-    );
+            const category = document.createElement("strong");
+            category.textContent = item.category;
 
-    if (!sharedFile || !sharedFile.file) {
-        alert("This shared file is no longer available. Please refresh the Campus Library.");
-        return;
-    }
-    const added = addFileToVault(sharedFile.file, "Campus File Sharing");
-    if (!added) return;
+            const rating = document.createElement("small");
+            rating.textContent = "Rating: " + item.rating + "/5";
 
-    const vaultFile = vaultFiles[vaultFiles.length - 1];
-    refreshOrderVaultDropdown();
+            const message = document.createElement("p");
+            message.textContent = item.message;
 
-    if (orderVaultFile) {
-        orderVaultFile.value = vaultFile.id;
-        orderVaultFile.dispatchEvent(new Event("change", {
-            bubbles: true
-        }));
-    }
+            const date = document.createElement("small");
+            date.textContent = item.date;
+            date.style.display = "block";
+            date.style.marginTop = "9px";
 
-    recordActivity(
-        "Campus File Sent to Printing Order",
-        sharedFile.name + " was transferred from Campus File Sharing to Live Order Tracking.",
-        "fa-solid fa-print"
-    );
+            top.append(category, rating);
+            entry.append(top, message, date);
 
-    const trackingSection = document.getElementById("liveOrderTrackingSection");
-    if (trackingSection) {
-        if (typeof showFeature === "function") {
-            showFeature("liveOrderTrackingSection");
-        }
-        trackingSection.scrollIntoView({
-            behavior: "smooth",
-            block: "start"
+            feedbackList.appendChild(entry);
         });
     }
 
-    showOrderVaultMessage(
-        sharedFile.name + " is selected and ready for your printing options.",
-        "success"
-    );
-}
+    if (feedbackForm) {
 
-function setupQrPassControls() {
-    const select = document.getElementById("qrOrderSelect");
-    if (select) select.addEventListener("change", () => renderQrPass(select.value));
-    const printButton = document.getElementById("printQrPassButton");
-    if (printButton) printButton.addEventListener("click", printQrPass);
-    const downloadButton = document.getElementById("downloadQrPassButton");
-    if (downloadButton) downloadButton.addEventListener("click", downloadQrPass);
-}
+        feedbackForm.addEventListener("submit", function(event) {
 
-function initializeDashboard() {
+            event.preventDefault();
 
-    createCostEstimatorInterface();
-    setupCampusFileSharing();
-    setupQrPassControls();
+            const category = document.getElementById("feedbackCategory");
+            const rating = document.getElementById("feedbackRating");
+            const message = document.getElementById("feedbackMessage");
 
-    displayVaultFiles();
+            if (!category || !rating || !message) return;
 
-    refreshOrderVaultDropdown();
+            const feedbackText = message.value.trim();
 
-    updateSelectedOrderFileInfo();
+            if (!category.value || !rating.value || !feedbackText) {
 
-    displayRecentActivities();
+                if (feedbackStatus) {
+                    feedbackStatus.textContent =
+                        "Please complete all feedback fields.";
+                }
 
-    displayOrders();
+                return;
+            }
 
-    displayCostOrderHistory();
-    refreshQrOrderDropdown();
-    renderCampusFiles();
+            submittedFeedback.unshift({
+                category: category.value,
+                rating: rating.value,
+                message: feedbackText,
+                date: new Date().toLocaleString("en-IN")
+            });
 
-    startVaultTimer();
+            renderSubmittedFeedback();
 
-    updateThemeButton();
+            recordActivity(
+                "Feedback Submitted",
+                "Your feedback about " + category.value +
+                " was submitted in this session.",
+                "fa-solid fa-comment-dots"
+            );
 
-    updateEstimateDisplay();
+            feedbackForm.reset();
 
-    renderDashboardEstimate();
+            if (feedbackStatus) {
+                feedbackStatus.textContent =
+                    "Thank you! Your feedback has been recorded for this session.";
+            }
+        });
+    }
 
-    updateCostEstimatorSummary();
-}
 
-if (document.readyState === "loading") {
+    /* ==========================================
+       QR COLLECTION PASS
+    ========================================== */
 
-    document.addEventListener(
-        "DOMContentLoaded",
-        initializeDashboard
-    );
+    function refreshQrOrderDropdown() {
 
-} else {
+        const select = document.getElementById("qrOrderSelect");
 
-    initializeDashboard();
-}
+        if (!select) return;
 
-window.addEventListener("beforeunload", function() {
-    if (currentPdfURL) URL.revokeObjectURL(currentPdfURL);
-});
+        const previous = selectedQrOrderId || select.value;
+
+        select.innerHTML = "";
+
+        const placeholder = document.createElement("option");
+
+        placeholder.value = "";
+
+        placeholder.textContent = printingOrders.length ?
+            "Select a printing order" :
+            "No orders available yet";
+
+        select.appendChild(placeholder);
+
+        printingOrders.forEach(function(order) {
+
+            const option = document.createElement("option");
+
+            option.value = order.id;
+
+            option.textContent =
+                order.trackingId + " — " + order.documentName;
+
+            select.appendChild(option);
+        });
+
+        if (printingOrders.some(function(order) {
+                return order.id === previous;
+            })) {
+
+            select.value = previous;
+            selectedQrOrderId = previous;
+
+        } else {
+
+            select.value = "";
+
+            selectedQrOrderId = null;
+
+            clearQrPass();
+        }
+    }
+
+    function clearQrPass() {
+
+        const container = document.getElementById("qrCodeContainer");
+
+        if (container) {
+
+            container.innerHTML = `
+            <div class="qr-placeholder">
+                <i class="fa-solid fa-qrcode"></i>
+                <p>Your QR code will appear here</p>
+            </div>
+        `;
+        }
+
+        [
+            "qrPassTrackingId",
+            "qrPassDocument",
+            "qrPassStudent",
+            "qrPassRoll",
+            "qrPassTotal",
+            "qrPassStatus"
+        ].forEach(function(id) {
+
+            const element = document.getElementById(id);
+
+            if (element) {
+                element.textContent =
+                    id === "qrPassTrackingId" ?
+                    "No order selected" :
+                    "—";
+            }
+        });
+
+        [
+            "printQrPassButton",
+            "downloadQrPassButton"
+        ].forEach(function(id) {
+
+            const button = document.getElementById(id);
+
+            if (button) {
+                button.disabled = true;
+            }
+        });
+    }
+
+    function renderQrPass(orderId) {
+
+        const order = printingOrders.find(function(item) {
+            return item.id === orderId;
+        });
+
+        if (!order) {
+            clearQrPass();
+            return;
+        }
+
+        selectedQrOrderId = order.id;
+
+        const values = {
+
+            qrPassTrackingId: order.trackingId,
+            qrPassDocument: order.documentName,
+            qrPassStudent: order.studentName,
+            qrPassRoll: order.rollNumber || "Not provided",
+
+            qrPassTotal: order.pricePending ?
+                "To be confirmed" : formatCurrency(order.estimatedCost),
+
+            qrPassStatus: ORDER_STATUSES[order.statusIndex]
+        };
+
+        Object.keys(values).forEach(function(id) {
+
+            const element = document.getElementById(id);
+
+            if (element) {
+                element.textContent = values[id];
+            }
+        });
+
+        const payload = JSON.stringify({
+
+            app: "Automation for Amenities - DEMO",
+            trackingId: order.trackingId,
+            student: order.studentName,
+            rollNumber: order.rollNumber,
+            document: order.documentName,
+            copies: order.copies,
+            pages: order.pages,
+            estimatedCost: order.estimatedCost,
+            status: ORDER_STATUSES[order.statusIndex],
+            createdAt: new Date(order.createdAt).toISOString(),
+
+            note: "Frontend demonstration only; verify order in dashboard."
+        });
+
+        const container = document.getElementById("qrCodeContainer");
+
+        if (container) {
+
+            container.innerHTML = "";
+
+            if (window.QRCode) {
+
+                new QRCode(container, {
+                    text: payload,
+                    width: 190,
+                    height: 190,
+                    correctLevel: QRCode.CorrectLevel.M
+                });
+
+            } else {
+
+                container.innerHTML = `
+                <div class="qr-placeholder">
+                    <i class="fa-solid fa-triangle-exclamation"></i>
+                    <p>QR library unavailable. Check your internet connection and reload.</p>
+                </div>
+            `;
+            }
+        }
+
+        [
+            "printQrPassButton",
+            "downloadQrPassButton"
+        ].forEach(function(id) {
+
+            const button = document.getElementById(id);
+
+            if (button) {
+                button.disabled = !window.QRCode;
+            }
+        });
+    }
+
+
+    /* ==========================================
+       PRINT QR COLLECTION PASS
+    ========================================== */
+
+    function printQrPass() {
+
+        const order = printingOrders.find(function(item) {
+            return item.id === selectedQrOrderId;
+        });
+
+        if (!order) return;
+
+        const qrCanvas =
+            document.querySelector("#qrCodeContainer canvas");
+
+        const qrImage =
+            document.querySelector("#qrCodeContainer img");
+
+        const imageUrl = qrCanvas ?
+            qrCanvas.toDataURL("image/png") :
+            (qrImage ? qrImage.src : "");
+
+        if (!imageUrl) {
+            alert("QR code is not ready yet.");
+            return;
+        }
+
+        const win = window.open("", "_blank", "width=600,height=750");
+
+        if (!win) {
+            alert("Please allow pop-ups to print your collection pass.");
+            return;
+        }
+
+        win.document.write(`
+        <!doctype html>
+        <html>
+        <head>
+            <title>Collection Pass ${escapeHTML(order.trackingId)}</title>
+
+            <style>
+                body {
+                    font-family: Arial, sans-serif;
+                    text-align: center;
+                    padding: 28px;
+                    color: #071a36;
+                }
+
+                img {
+                    width: 230px;
+                    height: 230px;
+                }
+
+                h1 {
+                    font-size: 22px;
+                }
+
+                .details {
+                    margin: 20px auto;
+                    max-width: 400px;
+                    text-align: left;
+                    line-height: 1.8;
+                }
+
+                .note {
+                    font-size: 12px;
+                    color: #666;
+                }
+            </style>
+        </head>
+
+        <body>
+
+            <h1>Automation for Amenities</h1>
+            <h2>QR Collection Pass - Demo</h2>
+
+            <img src="${imageUrl}" alt="QR Code">
+
+            <div class="details">
+
+                <b>Tracking ID:</b> ${escapeHTML(order.trackingId)}<br>
+
+                <b>Student:</b> ${escapeHTML(order.studentName)}<br>
+
+                <b>Document:</b> ${escapeHTML(order.documentName)}<br>
+
+                <b>Estimated total:</b> ${
+                    order.pricePending
+                        ? "To be confirmed"
+                        : formatCurrency(order.estimatedCost)
+                }<br>
+
+                <b>Status:</b> ${escapeHTML(ORDER_STATUSES[order.statusIndex])}
+
+            </div>
+
+            <p class="note">
+                Frontend demonstration only.
+                Not a payment receipt or verified collection token.
+            </p>
+
+            <script>
+                window.onload = function() {
+                    window.print();
+                };
+            <\/script>
+
+        </body>
+        </html>
+    `);
+
+        win.document.close();
+
+        recordActivity(
+            "QR Collection Pass Printed",
+            "Demo pass for " + order.trackingId + " was sent to print.",
+            "fa-solid fa-qrcode"
+        );
+    }
+
+
+    /* ==========================================
+       DOWNLOAD QR CODE
+    ========================================== */
+
+    function downloadQrPass() {
+
+        const order = printingOrders.find(function(item) {
+            return item.id === selectedQrOrderId;
+        });
+
+        if (!order) return;
+
+        const canvas =
+            document.querySelector("#qrCodeContainer canvas");
+
+        const image =
+            document.querySelector("#qrCodeContainer img");
+
+        const url = canvas ?
+            canvas.toDataURL("image/png") :
+            (image ? image.src : "");
+
+        if (!url) return;
+
+        const link = document.createElement("a");
+
+        link.href = url;
+
+        link.download =
+            "Collection-Pass-" + order.trackingId + ".png";
+
+        document.body.appendChild(link);
+
+        link.click();
+
+        link.remove();
+
+        recordActivity(
+            "QR Code Downloaded",
+            "QR code for " + order.trackingId + " was downloaded.",
+            "fa-solid fa-download"
+        );
+    }
+
+
+    /* ==========================================
+       CAMPUS FILE SHARING
+    ========================================== */
+
+    function setupCampusFileSharing() {
+
+        const form = document.getElementById("campusShareForm");
+
+        if (form) {
+
+            form.addEventListener("submit", function(event) {
+
+                event.preventDefault();
+
+                const input = document.getElementById("campusFileInput");
+
+                const file = input && input.files ?
+                    input.files[0] :
+                    null;
+
+                if (!file) {
+                    alert("Please choose a file to share.");
+                    return;
+                }
+
+                const error = validateVaultFile(file);
+
+                if (error) {
+                    alert(error);
+                    return;
+                }
+
+                const titleInput =
+                    document.getElementById("campusFileTitle");
+
+                const subjectInput =
+                    document.getElementById("campusFileSubject");
+
+                const descriptionInput =
+                    document.getElementById("campusFileDescription");
+
+                const title =
+                    titleInput && titleInput.value.trim() ?
+                    titleInput.value.trim() :
+                    file.name;
+
+                const subject =
+                    subjectInput ? subjectInput.value : "";
+
+                const description =
+                    descriptionInput ?
+                    descriptionInput.value.trim() :
+                    "";
+
+                const record = {
+
+                    id: generateFileId(),
+
+                    name: file.name,
+                    title: title,
+                    subject: subject,
+                    description: description,
+
+                    size: file.size,
+                    file: file,
+
+                    url: URL.createObjectURL(file),
+
+                    uploader: (document.getElementById("resul_log") || {}).textContent ||
+                        "Student",
+
+                    roll: (document.getElementById("resul_log1") || {}).textContent ||
+                        "",
+
+                    createdAt: Date.now(),
+                    expiryTime: Date.now() + VAULT_DURATION
+                };
+
+                campusSharedFiles.unshift(record);
+
+                recordActivity(
+                    "File Shared to Campus Library",
+                    title + " was added to the local campus sharing demo.",
+                    "fa-solid fa-share-nodes"
+                );
+
+                form.reset();
+
+                renderCampusFiles();
+            });
+        }
+
+        const search = document.getElementById("campusFileSearch");
+
+        const filter = document.getElementById("campusSubjectFilter");
+
+        if (search) {
+            search.addEventListener("input", renderCampusFiles);
+        }
+
+        if (filter) {
+            filter.addEventListener("change", renderCampusFiles);
+        }
+    }
+
+
+    /* ==========================================
+       REMOVE EXPIRED CAMPUS FILES
+    ========================================== */
+
+    function removeExpiredCampusFiles() {
+
+        const now = Date.now();
+
+        const expired = campusSharedFiles.filter(function(file) {
+            return file.expiryTime <= now;
+        });
+
+        expired.forEach(function(file) {
+
+            if (file.url) {
+                URL.revokeObjectURL(file.url);
+            }
+
+            recordActivity(
+                "Campus Shared File Expired",
+                file.name + " expired after 3 hours.",
+                "fa-solid fa-hourglass-end"
+            );
+        });
+
+        campusSharedFiles = campusSharedFiles.filter(function(file) {
+            return file.expiryTime > now;
+        });
+    }
+
+
+    /* ==========================================
+       DISPLAY CAMPUS FILES
+    ========================================== */
+
+    function renderCampusFiles() {
+
+        const list = document.getElementById("campusFileList");
+        const count = document.getElementById("campusFileCount");
+
+        if (!list || !count) return;
+
+        removeExpiredCampusFiles();
+
+        const query =
+            (document.getElementById("campusFileSearch") || {}).value
+            ?.trim()
+            .toLowerCase() || "";
+
+        const category =
+            (document.getElementById("campusSubjectFilter") || {}).value ||
+            "All";
+
+        const filtered = campusSharedFiles.filter(function(file) {
+
+            return (
+                (category === "All" || file.subject === category) && [
+                    file.name,
+                    file.title,
+                    file.subject,
+                    file.description,
+                    file.uploader
+                ].join(" ").toLowerCase().includes(query)
+            );
+        });
+
+        count.textContent =
+            campusSharedFiles.length +
+            (campusSharedFiles.length === 1 ? " file" : " files");
+
+        if (!filtered.length) {
+
+            list.innerHTML = `
+            <div class="orders-empty">
+                <i class="fa-solid fa-folder-open"></i>
+                <h3>No matching files</h3>
+                <p>Try another search or add a new file.</p>
+            </div>
+        `;
+
+            return;
+        }
+
+        list.innerHTML = "";
+
+        filtered.forEach(function(file) {
+
+            const card = document.createElement("article");
+            card.className = "campus-file-item";
+
+            const icon = document.createElement("div");
+            icon.className = "campus-file-icon";
+
+            const iconEl = document.createElement("i");
+
+            const ext = file.name.split(".").pop().toLowerCase();
+
+            iconEl.className =
+                ext === "pdf" ?
+                "fa-solid fa-file-pdf" :
+                (
+                    ["png", "jpg", "jpeg", "gif", "webp"].includes(ext) ?
+                    "fa-solid fa-file-image" :
+                    "fa-solid fa-file-lines"
+                );
+
+            icon.appendChild(iconEl);
+
+            const info = document.createElement("div");
+            info.className = "campus-file-info";
+
+            const title = document.createElement("h3");
+            title.textContent = file.title;
+
+            const meta = document.createElement("p");
+
+            meta.textContent =
+                file.subject + " • " +
+                formatFileSize(file.size) +
+                " • Shared by " + file.uploader;
+
+            const description = document.createElement("small");
+            description.textContent = file.description || file.name;
+
+            const expiry = document.createElement("small");
+            expiry.className = "campus-expiry";
+
+            expiry.textContent =
+                "Available for " +
+                formatRemainingTime(file.expiryTime - Date.now());
+
+            info.append(title, meta, description, expiry);
+
+            const actions = document.createElement("div");
+            actions.className = "campus-file-actions";
+
+            const view = document.createElement("a");
+
+            view.href = file.url;
+            view.target = "_blank";
+            view.rel = "noopener";
+            view.className = "vault-download";
+            view.title = "View shared file";
+
+            view.setAttribute(
+                "aria-label",
+                "View " + file.name
+            );
+
+            view.innerHTML = '<i class="fa-solid fa-eye"></i>';
+
+            const orderButton = document.createElement("button");
+
+            orderButton.type = "button";
+            orderButton.className = "campus-place-order-btn";
+
+            orderButton.innerHTML =
+                '<i class="fa-solid fa-print"></i><span>Place This to Order</span>';
+
+            orderButton.addEventListener("click", function() {
+                placeCampusFileIntoOrder(file.id);
+            });
+
+            actions.append(view, orderButton);
+
+            card.append(icon, info, actions);
+
+            list.appendChild(card);
+        });
+    }
+
+
+    /* ==========================================
+       PLACE CAMPUS FILE INTO PRINTING ORDER
+    ========================================== */
+
+    function placeCampusFileIntoOrder(sharedFileId) {
+
+        const sharedFile = campusSharedFiles.find(function(item) {
+
+            return item.id === sharedFileId &&
+                item.expiryTime > Date.now();
+        });
+
+        if (!sharedFile || !sharedFile.file) {
+
+            alert(
+                "This shared file is no longer available. Please refresh the Campus Library."
+            );
+
+            return;
+        }
+
+        const added = addFileToVault(
+            sharedFile.file,
+            "Campus File Sharing"
+        );
+
+        if (!added) return;
+
+        const vaultFile = vaultFiles[vaultFiles.length - 1];
+
+        refreshOrderVaultDropdown();
+
+        if (orderVaultFile) {
+
+            orderVaultFile.value = vaultFile.id;
+
+            orderVaultFile.dispatchEvent(
+                new Event("change", {
+                    bubbles: true
+                })
+            );
+        }
+
+        recordActivity(
+            "Campus File Sent to Printing Order",
+            sharedFile.name +
+            " was transferred from Campus File Sharing to Live Order Tracking.",
+            "fa-solid fa-print"
+        );
+
+        showFeature("liveOrderTrackingSection");
+
+        showOrderVaultMessage(
+            sharedFile.name +
+            " is selected and ready for your printing options.",
+            "success"
+        );
+    }
+
+
+
+    /* ==========================================
+       QR PASS CONTROLS
+    ========================================== */
+
+    function setupQrPassControls() {
+
+        const select = document.getElementById("qrOrderSelect");
+
+        if (select) {
+            select.addEventListener("change", function() {
+
+                if (!select.value) {
+                    selectedQrOrderId = null;
+                    clearQrPass();
+                    return;
+                }
+
+                renderQrPass(select.value);
+            });
+        }
+
+        const printButton =
+            document.getElementById("printQrPassButton");
+
+        if (printButton) {
+            printButton.addEventListener("click", printQrPass);
+        }
+
+        const downloadButton =
+            document.getElementById("downloadQrPassButton");
+
+        if (downloadButton) {
+            downloadButton.addEventListener("click", downloadQrPass);
+        }
+    }
+
+
+    /* ==========================================
+       DASHBOARD INITIALIZATION
+    ========================================== */
+
+    function initializeDashboard() {
+
+        createCostEstimatorInterface();
+        setupCampusFileSharing();
+        setupQrPassControls();
+        displayVaultFiles();
+        refreshOrderVaultDropdown();
+        updateSelectedOrderFileInfo();
+        displayRecentActivities();
+        displayOrders();
+        displayCostOrderHistory();
+        refreshQrOrderDropdown();
+        renderCampusFiles();
+        startVaultTimer();
+        updateThemeButton();
+        updateEstimateDisplay();
+        renderDashboardEstimate();
+        updateCostEstimatorSummary();
+    }
+
+
+    /* ==========================================
+       START DASHBOARD
+    ========================================== */
+
+    if (document.readyState === "loading") {
+
+        document.addEventListener(
+            "DOMContentLoaded",
+            initializeDashboard
+        );
+
+    } else {
+
+        initializeDashboard();
+    }
