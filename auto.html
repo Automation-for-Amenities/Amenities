@@ -48,6 +48,12 @@
         </div>
     </section>
     <section id="section2">
+        <button type="button" class="mobile-menu-toggle" aria-label="Open navigation menu" aria-expanded="false" onclick="toggleSidebar()">
+            <span></span>
+            <span></span>
+            <span></span>
+        </button>
+        <div class="sidebar-overlay" onclick="closeSidebar()"></div>
         <aside class="sidebar">
             <div class="sidebar-brand" onclick="toggleSidebar()">
                 <img src="https://ik.imagekit.io/es6uep56h/Automation%20for%20Amenities%20Logo.png" alt="Logo">
@@ -68,27 +74,19 @@
                     <i class="fa-solid fa-calculator"></i>
                     <span>Cost Estimator</span>
                 </a>
-                <a href="#campusFileSharingSection" onclick="showFeature('campusFileSharingSection');return false;">
+                <a href="#campusFileSharingSection" onclick="showFeature('campusFileSharingSection');closeSidebar();return false;">
                     <i class="fa-solid fa-folder-open"></i>
                     <span>Campus File Sharing</span>
                 </a>
-                <a href="#qrCollectionPassSection" onclick="showFeature('qrCollectionPassSection');return false;">
+                <a href="#qrCollectionPassSection" onclick="showFeature('qrCollectionPassSection');closeSidebar();return false;">
                     <i class="fa-solid fa-qrcode"></i>
                     <span>QR Collection Pass</span>
-                </a>
-                <a href="#pdfPreviewSection" onclick="showFeature('pdfPreviewSection');closeSidebar();return false;">
-                    <i class="fa-solid fa-file-pdf"></i>
-                    <span>PDF Preview</span>
-                </a>
-                <a href="#vaultSection" onclick="showFeature('vaultSection');closeSidebar();return false;">
-                    <i class="fa-solid fa-hourglass-half"></i>
-                    <span>Temporary File Vault</span>
                 </a>
                 <a href="#feedbackSection" onclick="showFeature('feedbackSection');closeSidebar();return false;">
                     <i class="fa-solid fa-comment-dots"></i>
                     <span>Feedback</span>
                 </a>
-                <a href="#" onclick="logoutUser();return false;">
+                <a href="#" class="sidebar-logout" onclick="logoutUser();return false;">
                     <i class="fa-solid fa-right-from-bracket"></i>
                     <span>Logout</span>
                 </a>
@@ -148,6 +146,81 @@
                         Login Successful
                     </div>
                 </div>
+                <div class="vault-upload-card">
+                    <i class="fa-solid fa-cloud-arrow-up"></i>
+                    <h3>Upload Your Files</h3>
+                    <p>
+                        Select documents to store temporarily.
+                    </p>
+                    <input type="file" id="vaultFileInput" multiple accept=".pdf,.doc,.docx,.ppt,.pptx,.txt,.jpg,.jpeg,.png">
+                    <label for="vaultFileInput" class="vault-upload-button">
+                        <i class="fa-solid fa-folder-open"></i>
+                        Choose Files
+                    </label>
+                    <small>
+                        Maximum file size: 50 MB per file.
+                        Supported formats: PDF, DOC, DOCX, PPT,
+                        PPTX, TXT, JPG and PNG.
+                    </small>
+                </div>
+                <section id="carouselSection">
+                    <div class="carousel-heading">
+                        <p>DISCOVER MORE</p>
+                        <h2>Explore Our Features</h2>
+                        <span>
+                            Discover what Automation for Amenities offers.
+                        </span>
+                    </div>
+                    <div id="carouselExampleIndicators" class="carousel slide" data-bs-ride="carousel" data-bs-interval="3000">
+                        <div class="carousel-indicators">
+                            <button type="button" data-bs-target="#carouselExampleIndicators" data-bs-slide-to="0" class="active" aria-current="true" aria-label="Slide 1">
+                            </button>
+                            <button type="button" data-bs-target="#carouselExampleIndicators" data-bs-slide-to="1" aria-label="Slide 2">
+                            </button>
+                            <button type="button" data-bs-target="#carouselExampleIndicators" data-bs-slide-to="2" aria-label="Slide 3">
+                            </button>
+                            <button type="button" data-bs-target="#carouselExampleIndicators" data-bs-slide-to="3" aria-label="Slide 4">
+                            </button>
+                            <button type="button" data-bs-target="#carouselExampleIndicators" data-bs-slide-to="4" aria-label="Slide 5">
+                            </button>
+                            <button type="button" data-bs-target="#carouselExampleIndicators" data-bs-slide-to="5" aria-label="Slide 6">
+                            </button>
+                            <button type="button" data-bs-target="#carouselExampleIndicators" data-bs-slide-to="6" aria-label="Slide 7">
+                            </button>
+                        </div>
+                        <div class="carousel-inner">
+                            <div class="carousel-item active">
+                                <img src="https://ik.imagekit.io/es6uep56h/Automation%20for%20Amenities%20Logo.png" class="d-block w-100" alt="Automation for Amenities">
+                            </div>
+                            <div class="carousel-item">
+                                <img src="https://user45683.na.imgto.link/public/20261119/b2900fd34dca63b02aa7e646-recent-activity-gold-navy-banner.avif" class="d-block w-100" alt="Recent Activity">
+                            </div>
+                            <div class="carousel-item">
+                                <img src="https://user45683.na.imgto.link/public/20261119/ac1ef5534c2ba4f32d1d0c4d-live-order-tracking-banner.avif" class="d-block w-100" alt="Live Order Tracking">
+                            </div>
+                            <div class="carousel-item">
+                                <img src="https://user45683.na.imgto.link/public/20261119/14f509bb247cb78991aa31d5-glossy-cost-estimator-calculator-icon.avif" class="d-block w-100" alt="Cost Estimator">
+                            </div>
+                            <div class="carousel-item">
+                                <img src="https://user45683.na.imgto.link/public/20261119/cb50880a8b03f18559408662-campus-file-sharing-hub.avif" class="d-block w-100" alt="Campus File Sharing">
+                            </div>
+                            <div class="carousel-item">
+                                <img src="https://user45683.na.imgto.link/public/20261119/948bc4d2ca8280185ee4e6f5-qr-collection-pass-scan-pay.avif" class="d-block w-100" alt="QR Collection Pass">
+                            </div>
+                            <div class="carousel-item">
+                                <img src="https://user45683.na.imgto.link/public/20261119/fe0634f5ed436e3af5e908bf-temporary-file-vault-secure-storage.avif" class="d-block w-100" alt="Temporary File Vault">
+                            </div>
+                        </div>
+                        <button class="carousel-control-prev" type="button" data-bs-target="#carouselExampleIndicators" data-bs-slide="prev">
+                            <span class="carousel-control-prev-icon"></span>
+                            <span class="visually-hidden">Previous</span>
+                        </button>
+                        <button class="carousel-control-next" type="button" data-bs-target="#carouselExampleIndicators" data-bs-slide="next">
+                            <span class="carousel-control-next-icon"></span>
+                            <span class="visually-hidden">Next</span>
+                        </button>
+                    </div>
+                </section>
             </section>
             <section id="recentActivitySection" class="feature-section">
                 <div class="feature-header">
@@ -217,114 +290,119 @@
                         Tracking Enabled
                     </div>
                 </div>
-                <div class="order-form-card">
-                    <div class="order-section-heading">
-                        <div>
-                            <p class="heading-tag">NEW REQUEST</p>
-                            <h2>Create Printing Order</h2>
+                <div class="live-order-workspace">
+                    <div id="orderPdfPreviewSection" class="pdf-viewer-section order-pdf-preview" style="display:none;">
+                        <div class="pdf-viewer-header">
+                            <h3>
+                                <i class="fa-solid fa-file-pdf"></i>
+                                Uploaded Document Preview
+                            </h3>
+                            <span id="orderPdfPreviewFileName" class="pdf-file-name"></span>
                         </div>
-                        <i class="fa-solid fa-file-circle-plus"></i>
+                        <div id="orderPdfCanvasContainer" class="pdf-canvas-container" aria-label="Uploaded PDF pages" aria-live="polite">
+                            <div class="pdf-render-placeholder">Your uploaded PDF pages will appear here.</div>
+                        </div>
                     </div>
-                    <form id="orderForm">
-                        <div class="order-form-grid">
-                            <div class="order-field full-width">
-                                <label for="orderVaultFile">
-                                    Select File from Temporary File Vault
-                                </label>
-                                <select id="orderVaultFile" name="orderVaultFile" required>
-                                    <option value="">
-                                        Choose a file from your vault...
-                                    </option>
-                                </select>
-                                <small class="order-file-help">
-                                    <i class="fa-solid fa-circle-info"></i>
-                                    Select a supported document from your Temporary File Vault.
-                                    PDF page counts are detected automatically; other formats require page-count and price confirmation.
-                                </small>
-                                <div id="orderSelectedFileInfo" class="order-selected-file-info" aria-live="polite">
-                                    <i class="fa-solid fa-file-lines"></i>
-                                    <span id="orderSelectedFileName">
-                                        No document selected
-                                    </span>
+                    <div class="order-form-card">
+                        <div class="order-section-heading">
+                            <div>
+                                <p class="heading-tag">NEW REQUEST</p>
+                                <h2>Create Printing Order</h2>
+                            </div>
+                            <i class="fa-solid fa-file-circle-plus"></i>
+                        </div>
+                        <form id="orderForm">
+                            <div class="order-form-grid">
+                                <div class="order-field full-width">
+                                    <select id="orderVaultFile" name="orderVaultFile" required>
+                                    </select>
+                                    <small class="order-file-help">
+                                    </small>
+                                    <div id="orderSelectedFileInfo" class="order-selected-file-info" aria-live="polite">
+                                        <i class="fa-solid fa-file-lines"></i>
+                                        <span id="orderSelectedFileName">
+                                            No document selected
+                                        </span>
+                                    </div>
+                                    <p id="orderVaultMessage" role="status" aria-live="polite">
+                                    </p>
                                 </div>
-                                <p id="orderVaultMessage" role="status" aria-live="polite">
-                                </p>
+                                <div class="order-field">
+                                    <label for="orderService">
+                                        Printing Type
+                                    </label>
+                                    <select id="orderService" required>
+                                        <option value="">
+                                            Select printing type
+                                        </option>
+                                        <option value="Black & White">
+                                            Black & White — ₹2 per page
+                                        </option>
+                                        <option value="Colour">
+                                            Colour — ₹10 per page
+                                        </option>
+                                    </select>
+                                </div>
+                                <div class="order-field">
+                                    <label for="orderCopies">
+                                        Number of Copies
+                                    </label>
+                                    <input type="number" id="orderCopies" min="1" max="500" value="1" required>
+                                </div>
+                                <div class="order-field">
+                                    <label for="orderSides">Printing Sides</label>
+                                    <select id="orderSides">
+                                        <option value="Single-sided">Single-sided</option>
+                                        <option value="Double-sided">Double-sided</option>
+                                    </select>
+                                </div>
+                                <div class="order-field">
+                                    <label for="orderBinding">Additional Finishing</label>
+                                    <select id="orderBinding">
+                                        <option value="None">No additional finishing — ₹0</option>
+                                        <option value="Stapling">Stapling — Free</option>
+                                        <option value="Chart Taping">Chart Taping / Bundling — ₹20</option>
+                                    </select>
+                                </div>
+                                <div class="order-field">
+                                    <label for="orderOrientation">
+                                        Orientation
+                                    </label>
+                                    <select id="orderOrientation" required>
+                                        <option value="Portrait">
+                                            Portrait
+                                        </option>
+                                        <option value="Landscape">
+                                            Landscape
+                                        </option>
+                                    </select>
+                                </div>
+                                <div class="order-field">
+                                    <label for="orderPages">
+                                        Number of Pages
+                                    </label>
+                                    <input type="number" id="orderPages" min="1" max="10000" value="" placeholder="Enter or detect page count" required>
+                                    <small>
+                                        Page count is detected automatically
+                                        when a PDF is selected. You can correct
+                                        it manually if necessary.
+                                    </small>
+                                </div>
+                                <div class="order-field full-width">
+                                    <label for="orderNotes">
+                                        Additional Instructions (Optional)
+                                    </label>
+                                    <textarea id="orderNotes" rows="3" maxlength="300" placeholder="Any special printing instructions..."></textarea>
+                                </div>
                             </div>
-                            <div class="order-field">
-                                <label for="orderService">
-                                    Printing Type
-                                </label>
-                                <select id="orderService" required>
-                                    <option value="">
-                                        Select printing type
-                                    </option>
-                                    <option value="Black & White">
-                                        Black & White — ₹2 per page
-                                    </option>
-                                    <option value="Colour">
-                                        Colour — ₹10 per page
-                                    </option>
-                                </select>
+                            <div class="order-form-footer">
+                                <button type="submit" class="create-order-button" id="placeOrderButton">
+                                    <i class="fa-solid fa-plus"></i>
+                                    Place Demo Order
+                                </button>
                             </div>
-                            <div class="order-field">
-                                <label for="orderCopies">
-                                    Number of Copies
-                                </label>
-                                <input type="number" id="orderCopies" min="1" max="500" value="1" required>
-                            </div>
-                            <div class="order-field">
-                                <label for="orderSides">Printing Sides</label>
-                                <select id="orderSides">
-                                    <option value="Single-sided">Single-sided</option>
-                                    <option value="Double-sided">Double-sided</option>
-                                </select>
-                            </div>
-                            <div class="order-field">
-                                <label for="orderBinding">Additional Finishing</label>
-                                <select id="orderBinding">
-                                    <option value="None">No additional finishing — ₹0</option>
-                                    <option value="Stapling">Stapling — Free</option>
-                                    <option value="Chart Taping">Chart Taping / Bundling — ₹20</option>
-                                </select>
-                            </div>
-                            <div class="order-field">
-                                <label for="orderOrientation">
-                                    Orientation
-                                </label>
-                                <select id="orderOrientation" required>
-                                    <option value="Portrait">
-                                        Portrait
-                                    </option>
-                                    <option value="Landscape">
-                                        Landscape
-                                    </option>
-                                </select>
-                            </div>
-                            <div class="order-field">
-                                <label for="orderPages">
-                                    Number of Pages
-                                </label>
-                                <input type="number" id="orderPages" min="1" max="10000" value="" placeholder="Enter or detect page count" required>
-                                <small>
-                                    Page count is detected automatically
-                                    when a PDF is selected. You can correct
-                                    it manually if necessary.
-                                </small>
-                            </div>
-                            <div class="order-field full-width">
-                                <label for="orderNotes">
-                                    Additional Instructions (Optional)
-                                </label>
-                                <textarea id="orderNotes" rows="3" maxlength="300" placeholder="Any special printing instructions..."></textarea>
-                            </div>
-                        </div>
-                        <div class="order-form-footer">
-                            <button type="submit" class="create-order-button" id="placeOrderButton">
-                                <i class="fa-solid fa-plus"></i>
-                                Place Demo Order
-                            </button>
-                        </div>
-                    </form>
+                        </form>
+                    </div>
                 </div>
                 <div class="estimate-navigation-card">
                     <div class="estimate-navigation-content">
@@ -399,9 +477,21 @@
                         Review the estimated cost of your current printing
                         request and your previous printing orders.
                     </p>
-                    <button type="button" class="theme-toggle" onclick="showFeature('liveOrderTrackingSection')">
+                    <button type="button" class="theme-toggle" onclick="showDashboard()">
                         <i class="fa-solid fa-arrow-left"></i>
-                        Go to Place Order
+                        Back to Dashboard
+                    </button>
+                </div>
+                <div id="latestCostSummary" class="latest-cost-summary">
+                    <div class="orders-empty">
+                        <i class="fa-solid fa-calculator"></i>
+                        <h3>Your order estimate will appear here</h3>
+                        <p>Place an order from Live Order Tracking to view its cost breakdown.</p>
+                    </div>
+                </div>
+                <div class="cost-to-qr-actions">
+                    <button type="button" class="create-order-button" id="continueToQrPassButton" onclick="continueToQrPass()" disabled>
+                        Continue to QR Collection Pass <i class="fa-solid fa-arrow-right"></i>
                     </button>
                 </div>
                 <div class="order-list-heading">
@@ -424,64 +514,6 @@
                             after placing an order.
                         </p>
                     </div>
-                </div>
-            </section>
-            <section id="carouselSection">
-                <div class="carousel-heading">
-                    <p>DISCOVER MORE</p>
-                    <h2>Explore Our Features</h2>
-                    <span>
-                        Discover what Automation for Amenities offers.
-                    </span>
-                </div>
-                <div id="carouselExampleIndicators" class="carousel slide" data-bs-ride="carousel" data-bs-interval="3000">
-                    <div class="carousel-indicators">
-                        <button type="button" data-bs-target="#carouselExampleIndicators" data-bs-slide-to="0" class="active" aria-current="true" aria-label="Slide 1">
-                        </button>
-                        <button type="button" data-bs-target="#carouselExampleIndicators" data-bs-slide-to="1" aria-label="Slide 2">
-                        </button>
-                        <button type="button" data-bs-target="#carouselExampleIndicators" data-bs-slide-to="2" aria-label="Slide 3">
-                        </button>
-                        <button type="button" data-bs-target="#carouselExampleIndicators" data-bs-slide-to="3" aria-label="Slide 4">
-                        </button>
-                        <button type="button" data-bs-target="#carouselExampleIndicators" data-bs-slide-to="4" aria-label="Slide 5">
-                        </button>
-                        <button type="button" data-bs-target="#carouselExampleIndicators" data-bs-slide-to="5" aria-label="Slide 6">
-                        </button>
-                        <button type="button" data-bs-target="#carouselExampleIndicators" data-bs-slide-to="6" aria-label="Slide 7">
-                        </button>
-                    </div>
-                    <div class="carousel-inner">
-                        <div class="carousel-item active">
-                            <img src="https://ik.imagekit.io/es6uep56h/Automation%20for%20Amenities%20Logo.png" class="d-block w-100" alt="Automation for Amenities">
-                        </div>
-                        <div class="carousel-item">
-                            <img src="https://user45683.na.imgto.link/public/20261119/b2900fd34dca63b02aa7e646-recent-activity-gold-navy-banner.avif" class="d-block w-100" alt="Recent Activity">
-                        </div>
-                        <div class="carousel-item">
-                            <img src="https://user45683.na.imgto.link/public/20261119/ac1ef5534c2ba4f32d1d0c4d-live-order-tracking-banner.avif" class="d-block w-100" alt="Live Order Tracking">
-                        </div>
-                        <div class="carousel-item">
-                            <img src="https://user45683.na.imgto.link/public/20261119/14f509bb247cb78991aa31d5-glossy-cost-estimator-calculator-icon.avif" class="d-block w-100" alt="Cost Estimator">
-                        </div>
-                        <div class="carousel-item">
-                            <img src="https://user45683.na.imgto.link/public/20261119/cb50880a8b03f18559408662-campus-file-sharing-hub.avif" class="d-block w-100" alt="Campus File Sharing">
-                        </div>
-                        <div class="carousel-item">
-                            <img src="https://user45683.na.imgto.link/public/20261119/948bc4d2ca8280185ee4e6f5-qr-collection-pass-scan-pay.avif" class="d-block w-100" alt="QR Collection Pass">
-                        </div>
-                        <div class="carousel-item">
-                            <img src="https://user45683.na.imgto.link/public/20261119/fe0634f5ed436e3af5e908bf-temporary-file-vault-secure-storage.avif" class="d-block w-100" alt="Temporary File Vault">
-                        </div>
-                    </div>
-                    <button class="carousel-control-prev" type="button" data-bs-target="#carouselExampleIndicators" data-bs-slide="prev">
-                        <span class="carousel-control-prev-icon"></span>
-                        <span class="visually-hidden">Previous</span>
-                    </button>
-                    <button class="carousel-control-next" type="button" data-bs-target="#carouselExampleIndicators" data-bs-slide="next">
-                        <span class="carousel-control-next-icon"></span>
-                        <span class="visually-hidden">Next</span>
-                    </button>
                 </div>
             </section>
             <section id="qrCollectionPassSection" class="feature-section">
@@ -664,23 +696,6 @@
                         <i class="fa-solid fa-arrow-left"></i>
                         Back to Dashboard
                     </button>
-                </div>
-                <div class="vault-upload-card">
-                    <i class="fa-solid fa-cloud-arrow-up"></i>
-                    <h3>Upload Your Files</h3>
-                    <p>
-                        Select documents to store temporarily.
-                    </p>
-                    <input type="file" id="vaultFileInput" multiple accept=".pdf,.doc,.docx,.ppt,.pptx,.txt,.jpg,.jpeg,.png">
-                    <label for="vaultFileInput" class="vault-upload-button">
-                        <i class="fa-solid fa-folder-open"></i>
-                        Choose Files
-                    </label>
-                    <small>
-                        Maximum file size: 50 MB per file.
-                        Supported formats: PDF, DOC, DOCX, PPT,
-                        PPTX, TXT, JPG and PNG.
-                    </small>
                 </div>
                 <div class="vault-list-header">
                     <h2>
