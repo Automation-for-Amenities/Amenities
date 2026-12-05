@@ -67,8 +67,12 @@
                     <span>Recent Activity</span>
                 </a>
                 <a href="#liveOrderTrackingSection" onclick="showFeature('liveOrderTrackingSection');closeSidebar();return false;">
+                    <i class="fa-solid fa-print"></i>
+                    <span>Printing Layout &amp; Status</span>
+                </a>
+                <a href="#liveOrderSection" onclick="showFeature('liveOrderSection');closeSidebar();return false;">
                     <i class="fa-solid fa-truck-fast"></i>
-                    <span>Live Order Tracking</span>
+                    <span>Live Order</span>
                 </a>
                 <a href="#costEstimatorSection" onclick="showFeature('costEstimatorSection');closeSidebar();return false;">
                     <i class="fa-solid fa-calculator"></i>
@@ -260,10 +264,9 @@
             <section id="liveOrderTrackingSection" class="feature-section">
                 <div class="feature-header">
                     <p class="heading-tag">PRINTING SERVICE</p>
-                    <h1>Live Order Tracking</h1>
+                    <h1>Printing Layout &amp; Status</h1>
                     <p>
-                        Place your printing order and track its progress
-                        conveniently.
+                        Choose your document, select the pages you want to print, and configure your printing options.
                     </p>
                     <button type="button" class="theme-toggle" onclick="showDashboard()">
                         <i class="fa-solid fa-arrow-left"></i>
@@ -275,9 +278,9 @@
                         <i class="fa-solid fa-truck-fast"></i>
                     </div>
                     <div>
-                        <h2>Track Your Printing Order</h2>
+                        <h2>Configure Your Printing Layout</h2>
                         <p>
-                            Know exactly where your printing request stands.
+                            Choose page numbers, copies, printing type and layout before placing your order.
                         </p>
                     </div>
                     <div class="tracking-live-label">
@@ -365,15 +368,15 @@
                                     </select>
                                 </div>
                                 <div class="order-field">
-                                    <label for="orderPages">
-                                        Number of Pages
-                                    </label>
-                                    <input type="number" id="orderPages" min="1" max="10000" value="" placeholder="Enter or detect page count" required>
-                                    <small>
-                                        Page count is detected automatically
-                                        when a PDF is selected. You can correct
-                                        it manually if necessary.
-                                    </small>
+                                    <label for="orderPages">Total Document Pages</label>
+                                    <input type="number" id="orderPages" min="1" max="10000" value="" placeholder="Enter or detect total pages" required>
+                                    <small>PDF page count is detected automatically. For other files, enter the total number of pages.</small>
+                                </div>
+                                <div class="order-field">
+                                    <label for="orderPageSelection">Pages to Print</label>
+                                    <input type="text" id="orderPageSelection" value="All" placeholder="Example: 1, 3, 5 or 2-6">
+                                    <small>Choose specific pages using commas and ranges, for example 1, 3, 5-7. Enter All to print every page.</small>
+                                    <p id="pageSelectionMessage" class="page-count-message" role="status" aria-live="polite"></p>
                                 </div>
                                 <div class="order-field full-width">
                                     <label for="orderNotes">
@@ -391,27 +394,14 @@
                         </form>
                     </div>
                 </div>
-                <div class="estimate-navigation-card">
-                    <div class="estimate-navigation-content">
-                        <div class="estimate-navigation-icon">
-                            <i class="fa-solid fa-calculator"></i>
-                        </div>
-                        <div>
-                            <p class="heading-tag">
-                                PRINTING COST
-                            </p>
-                            <h2>Want to Know Your Printing Cost?</h2>
-                            <p>
-                                Calculate and review your printing charges
-                                based on your selected document, page count,
-                                printing type and number of copies.
-                            </p>
-                        </div>
-                    </div>
-                    <button type="button" class="estimate-navigation-button" onclick="showFeature('costEstimatorSection')">
-                        <i class="fa-solid fa-calculator"></i>
-                        Estimate Cost
-                        <i class="fa-solid fa-arrow-right"></i>
+            </section>
+            <section id="liveOrderSection" class="feature-section">
+                <div class="feature-header">
+                    <p class="heading-tag">ORDER STATUS</p>
+                    <h1>Live Order</h1>
+                    <p>Enter your tracking ID to view the latest status and progress of your printing order.</p>
+                    <button type="button" class="theme-toggle" onclick="showDashboard()">
+                        <i class="fa-solid fa-arrow-left"></i> Back to Dashboard
                     </button>
                 </div>
                 <div class="track-search-card">
@@ -440,6 +430,7 @@
                     <div>
                         <p class="heading-tag">YOUR REQUESTS</p>
                         <h2>My Printing Orders</h2>
+                        <p class="private-orders-note">Your requests stay hidden until you enter a tracking ID above and select Track.</p>
                     </div>
                     <span id="orderCount">
                         0 Orders
@@ -447,12 +438,9 @@
                 </div>
                 <div id="ordersList" class="orders-list">
                     <div class="orders-empty">
-                        <i class="fa-solid fa-box-open"></i>
-                        <h3>No Orders Yet</h3>
-                        <p>
-                            Your printing orders will appear here
-                            after you place a request.
-                        </p>
+                        <i class="fa-solid fa-lock"></i>
+                        <h3>Your Requests Are Private</h3>
+                        <p>Enter your tracking ID above and select Track to view the matching printing order.</p>
                     </div>
                 </div>
             </section>
@@ -507,7 +495,7 @@
                 <div class="feature-header">
                     <p class="heading-tag">QUICK COLLECTION</p>
                     <h1>QR Collection Pass</h1>
-                    <p>Show your order pass at the amenities counter to identify your demo printing request.</p>
+                    <p>Show your order pass at the amenities counter to identify your printing request.</p>
                     <button type="button" class="theme-toggle" onclick="showDashboard()">
                         <i class="fa-solid fa-arrow-left"></i> Back to Dashboard
                     </button>
@@ -516,7 +504,7 @@
                     <div class="qr-intro-card">
                         <div class="qr-feature-icon"><i class="fa-solid fa-qrcode"></i></div>
                         <h2>Your Digital Collection Pass</h2>
-                        <p>A QR pass is created automatically when you place a demo printing order. Select an order below to view or print its pass.</p>
+                        <p>A QR pass is created automatically when you place a printing order. Select an order below to view or print its pass.</p>
                         <label for="qrOrderSelect">Choose a printing order</label>
                         <select id="qrOrderSelect" class="feature-control">
                             <option value="">No orders available yet</option>
@@ -529,6 +517,11 @@
                                 <p>Your QR code will appear here</p>
                             </div>
                         </div>
+                        <div class="qr-collection-code">
+                            <span>UNIQUE COLLECTION CODE</span>
+                            <strong id="qrPassCollectionCode">—</strong>
+                            <p>Show this code when collecting your printout.</p>
+                        </div>
                         <h2 id="qrPassTrackingId">No order selected</h2>
                         <p id="qrPassDocument">Place a printing order to generate a pass.</p>
                         <div class="qr-pass-details">
@@ -539,7 +532,16 @@
                         </div>
                         <div class="qr-pass-actions">
                             <button type="button" class="create-order-button" id="printQrPassButton" disabled><i class="fa-solid fa-print"></i> Print Pass</button>
-                            <button type="button" class="clear-search-button" id="downloadQrPassButton" disabled><i class="fa-solid fa-download"></i> Download QR</button>
+                            <button type="button" class="clear-search-button" id="downloadQrPassButton" disabled><i class="fa-solid fa-download"></i> Download Pass</button>
+                        </div>
+                        <div class="qr-track-order-panel">
+                            <h3><i class="fa-solid fa-truck-fast"></i> Track Your Live Order</h3>
+                            <p>Enter the tracking ID printed on this pass to open your live order status.</p>
+                            <div class="track-search-input">
+                                <input type="text" id="qrTrackingIdInput" placeholder="Enter tracking ID..." aria-label="Tracking ID for live order">
+                                <button type="button" id="qrTrackOrderButton"><i class="fa-solid fa-search"></i> Track Order</button>
+                            </div>
+                            <p id="qrTrackMessage" role="status" aria-live="polite"></p>
                         </div>
                     </div>
                 </div>
@@ -764,3 +766,5 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
     <script src="automation.js"></script>
 </body>
+
+</html>
