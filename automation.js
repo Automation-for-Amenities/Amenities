@@ -1,7 +1,3 @@
-/* ==========================================
-   DASHBOARD SECTION NAVIGATION
-========================================== */
-
 function showFeature(sectionId) {
     const dashboardHome = document.getElementById("resultSection");
 
@@ -1122,7 +1118,7 @@ if (orderVaultFile) {
             if (pageMessage) {
 
                 pageMessage.textContent =
-                    "Select a file from your vault. PDF page counts are detected automatically; other formats require page-count confirmation.";
+                    "Select a file. PDF page counts are detected automatically; DOCX and text page counts are estimated from their content.";
 
                 pageMessage.className = "page-count-message";
             }
@@ -1330,6 +1326,18 @@ function createDashboardCostEstimator() {}
 
 let orderPreviewObjectUrl = null;
 
+function fileNameForPageCount(selectedFile) {
+    return String((selectedFile && selectedFile.name) || "").toLowerCase();
+}
+
+function estimateTextDocumentPages(text) {
+    const normalized = String(text || "").trim();
+    if (!normalized) return 1;
+    // A practical estimate only: DOCX pagination depends on fonts, margins and printer layout.
+    const words = normalized.split(/\s+/).filter(Boolean).length;
+    return Math.max(1, Math.ceil(words / 450));
+}
+
 /**
  * Render every page of a selected PDF into the Live Order Tracking preview.
  * Uses the same PDF.js loader as automatic page-count detection.
@@ -1435,6 +1443,39 @@ async function renderOrderDocumentPreview(selectedFile, previewContainer) {
         return;
     }
 
+    if (fileName.endsWith(".docx")) {
+        const loading = document.createElement("div");
+        loading.className = "pdf-render-placeholder";
+        loading.textContent = "Reading Word document...";
+        previewContainer.appendChild(loading);
+
+        try {
+            if (!window.mammoth || typeof window.mammoth.extractRawText !== "function") {
+                throw new Error("The DOCX preview library did not load.");
+            }
+
+            const arrayBuffer = await file.arrayBuffer();
+            const result = await window.mammoth.extractRawText({
+                arrayBuffer: arrayBuffer
+            });
+            const content = (result && result.value ? result.value : "").trim();
+
+            const textPreview = document.createElement("pre");
+            textPreview.className = "order-document-text-preview";
+            textPreview.textContent = content || "This Word document contains no extractable text.";
+            previewContainer.replaceChildren(textPreview);
+
+            selectedFile.detectedPages = estimateTextDocumentPages(content);
+        } catch (error) {
+            console.error("DOCX preview error:", error);
+            const errorMessage = document.createElement("div");
+            errorMessage.className = "pdf-render-error";
+            errorMessage.textContent = "Unable to display the text in this DOCX file. Please check that the document is a valid .docx file.";
+            previewContainer.replaceChildren(errorMessage);
+        }
+        return;
+    }
+
     if (fileName.endsWith(".txt")) {
 
         const loading = document.createElement("div");
@@ -1481,7 +1522,7 @@ async function renderOrderDocumentPreview(selectedFile, previewContainer) {
     message.className = "pdf-render-placeholder";
 
     message.textContent =
-        "Preview is currently available for PDF, TXT and image files. This document is still available for printing.";
+        "Preview is currently available for PDF, DOCX, TXT and image files. This document is still available for printing.";
 
     previewContainer.appendChild(message);
 }
@@ -1542,14 +1583,14 @@ async function handleOrderDocumentSelection(selectedFile) {
     if (!isPdfFile(selectedFile)) {
 
         if (pagesInput) {
-            pagesInput.value = selectedFile.detectedPages || "";
-            pagesInput.placeholder = "Enter number of pages";
+            pagesInput.value = selectedFile.detectedPages || 1;
         }
 
-        pageDisplay.textContent = selectedFile.detectedPages || "--";
+        pageDisplay.textContent = selectedFile.detectedPages || "1";
 
-        message.textContent =
-            "Enter the page count for this file. You can edit it before placing your order.";
+        message.textContent = fileNameForPageCount(selectedFile).endsWith(".docx") ?
+            "DOCX text is displayed below. Its page count is estimated from the extracted text; actual pagination may vary with document formatting." :
+            "Page count is estimated for this file. Choose the page numbers you want to print.";
 
         message.className = "page-count-message";
 
@@ -2139,7 +2180,7 @@ if (orderForm) {
             if (pageMessage) {
 
                 pageMessage.textContent =
-                    "Select a file from your vault. PDF page counts are detected automatically; other formats require page-count confirmation.";
+                    "Select a file. PDF page counts are detected automatically; DOCX and text page counts are estimated from their content.";
 
                 pageMessage.className = "page-count-message";
             }
