@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Admin Portal | Automation for Amenities</title>
+
+    <link rel="stylesheet" href="style.css">
+
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+
+    <script src="https://unpkg.com/html5-qrcode"></script>
+</head>
+
+<body>
+
+    <!-- ANIMATED BACKGROUND -->
+    <div class="background-effects">
+        <div class="orb orb-one"></div>
+        <div class="orb orb-two"></div>
+        <div class="orb orb-three"></div>
+    </div>
+
+
+    <!-- LOGIN PAGE -->
+    <section id="loginPage" class="login-page">
+
+        <div class="login-card">
+
+            <div class="admin-logo">
+                <i class="fas fa-crown"></i>
+            </div>
+
+            <h1>ADMIN <span>PORTAL</span></h1>
+
+            <p class="login-subtitle">
+                Automation for Amenities
+            </p>
+
+            <form id="loginForm">
+
+                <label>Admin Username</label>
+
+                <div class="input-box">
+                    <i class="fas fa-user"></i>
+
+                    <input type="text" id="adminUsername" placeholder="Enter admin username" required>
+                </div>
+
+                <button type="submit" class="gold-button">
+                    LOGIN TO DASHBOARD
+                    <i class="fas fa-arrow-right"></i>
+                </button>
+
+            </form>
+
+            <p class="login-footer">
+                Admin Control Interface
+            </p>
+
+        </div>
+
+    </section>
+
+
+    <!-- ADMIN APPLICATION -->
+    <section id="dashboardPage" class="dashboard-page hidden">
+
+        <!-- NAVBAR -->
+        <header class="navbar">
+
+            <div class="nav-brand">
+
+                <div class="brand-icon">
+                    <i class="fas fa-crown"></i>
+                </div>
+
+                <div class="brand-text">
+                    <h2>AMENITIES</h2>
+                    <span>ADMIN CONTROL PANEL</span>
+                </div>
+
+            </div>
+
+
+            <div class="navbar-right">
+
+                <div class="admin-profile">
+                    <i class="fas fa-user-shield"></i>
+                    <span id="adminName">ADMIN</span>
+                </div>
+
+                <!-- THREE LINE MENU -->
+                <button type="button" id="menuToggle" class="menu-toggle" aria-label="Open navigation menu" aria-expanded="false">
+
+                    <span></span>
+                    <span></span>
+                    <span></span>
+
+                </button>
+
+            </div>
+
+
+            <!-- DROPDOWN NAVIGATION -->
+            <div id="navigationMenu" class="navigation-menu hidden">
+
+                <div class="menu-heading">
+                    <span>ADMIN NAVIGATION</span>
+                    <i class="fas fa-shield-halved"></i>
+                </div>
+
+                <button class="menu-link active" data-page="dashboardSection">
+                    <i class="fas fa-chart-pie"></i>
+                    Dashboard
+                    <i class="fas fa-chevron-right arrow"></i>
+                </button>
+
+                <button class="menu-link" data-page="verificationSection">
+                    <i class="fas fa-qrcode"></i>
+                    QR Verification
+                    <i class="fas fa-chevron-right arrow"></i>
+                </button>
+
+                <button class="menu-link" data-page="recentOrdersSection">
+                    <i class="fas fa-receipt"></i>
+                    Recent Orders
+                    <i class="fas fa-chevron-right arrow"></i>
+                </button>
+
+                <div class="menu-divider"></div>
+
+                <button id="logoutBtn" class="menu-link logout-link">
+                    <i class="fas fa-right-from-bracket"></i>
+                    Logout
+                    <i class="fas fa-chevron-right arrow"></i>
+                </button>
+
+            </div>
+
+        </header>
+
+
+        <!-- MAIN CONTENT -->
+        <main class="main-content">
+
+
+            <!-- SECTION 1: DASHBOARD -->
+            <section id="dashboardSection" class="page-section">
+
+                <div class="welcome-section">
+
+                    <div>
+                        <p class="section-tag">
+                            <i class="fas fa-circle"></i>
+                            ADMINISTRATION
+                        </p>
+
+                        <h1>
+                            Admin <span>Dashboard</span>
+                        </h1>
+
+                        <p class="welcome-description">
+                            Welcome to your administration control panel.
+                            Monitor printing orders and collection activities.
+                        </p>
+                    </div>
+
+                    <div class="live-status">
+                        <span class="live-dot"></span>
+                        SYSTEM ACTIVE
+                    </div>
+
+                </div>
+
+
+                <!-- STATISTICS -->
+                <div class="stats-grid">
+
+                    <div class="stat-card">
+                        <div class="stat-icon gold">
+                            <i class="fas fa-box"></i>
+                        </div>
+
+                        <div>
+                            <p>Total Orders</p>
+                            <h2 id="totalCount">0</h2>
+                        </div>
+                    </div>
+
+
+                    <div class="stat-card">
+                        <div class="stat-icon blue">
+                            <i class="fas fa-clock"></i>
+                        </div>
+
+                        <div>
+                            <p>Pending Orders</p>
+                            <h2 id="pendingCount">0</h2>
+                        </div>
+                    </div>
+
+
+                    <div class="stat-card">
+                        <div class="stat-icon green">
+                            <i class="fas fa-circle-check"></i>
+                        </div>
+
+                        <div>
+                            <p>Collected Orders</p>
+                            <h2 id="collectedCount">0</h2>
+                        </div>
+                    </div>
+
+                </div>
+
+
+                <!-- DASHBOARD INFORMATION -->
+                <div class="glass-card dashboard-info">
+
+                    <div class="info-icon">
+                        <i class="fas fa-chart-line"></i>
+                    </div>
+
+                    <div>
+                        <h3>Administration Overview</h3>
+
+                        <p>
+                            Use the hamburger menu to navigate between
+                            Dashboard, QR Verification and Recent Orders.
+                        </p>
+                    </div>
+
+                </div>
+
+            </section>
+
+
+
+            <!-- SECTION 2: QR VERIFICATION -->
+            <section id="verificationSection" class="page-section hidden">
+
+                <div class="page-heading">
+
+                    <p class="section-tag">ORDER MANAGEMENT</p>
+
+                    <h1>QR <span>Verification</span></h1>
+
+                    <p>
+                        Scan a student's QR code or manually enter
+                        the unique printing order code.
+                    </p>
+
+                </div>
+
+
+                <div class="verification-grid">
+
+                    <!-- QR SCANNER -->
+                    <div class="glass-card verification-card">
+
+                        <div class="card-heading">
+
+                            <div class="small-icon">
+                                <i class="fas fa-camera"></i>
+                            </div>
+
+                            <div>
+                                <h3>QR Code Scanner</h3>
+                                <p>Scan using your device camera</p>
+                            </div>
+
+                        </div>
+
+                        <div id="qr-reader"></div>
+
+                        <div class="scanner-buttons">
+
+                            <button id="startScanBtn" class="gold-button">
+                                <i class="fas fa-camera"></i>
+                                Start Scanner
+                            </button>
+
+                            <button id="stopScanBtn" class="outline-button">
+                                <i class="fas fa-stop"></i>
+                                Stop Scanner
+                            </button>
+
+                        </div>
+
+                    </div>
+
+
+                    <!-- MANUAL ENTRY -->
+                    <div class="glass-card verification-card">
+
+                        <div class="card-heading">
+
+                            <div class="small-icon">
+                                <i class="fas fa-keyboard"></i>
+                            </div>
+
+                            <div>
+                                <h3>Manual Verification</h3>
+                                <p>Enter the unique order code</p>
+                            </div>
+
+                        </div>
+
+
+                        <form id="codeForm">
+
+                            <label>Unique Order Code</label>
+
+                            <div class="input-box">
+
+                                <i class="fas fa-barcode"></i>
+
+                                <input type="text" id="uniqueCode" placeholder="Enter unique code" required>
+
+                            </div>
+
+                            <button type="submit" class="gold-button verify-button">
+                                <i class="fas fa-magnifying-glass"></i>
+                                VERIFY ORDER
+                            </button>
+
+                        </form>
+
+
+                        <div class="verification-note">
+                            <i class="fas fa-circle-info"></i>
+
+                            Verify an order before handing over
+                            the printed documents.
+                        </div>
+
+                    </div>
+
+                </div>
+
+
+                <!-- ORDER DETAILS -->
+                <div id="orderResult" class="glass-card order-result hidden">
+
+                    <div class="section-heading">
+
+                        <div>
+                            <p class="section-tag">VERIFIED INFORMATION</p>
+                            <h2>Order <span>Details</span></h2>
+                        </div>
+
+                        <span id="orderStatus" class="status-badge">
+                            PENDING
+                        </span>
+
+                    </div>
+
+
+                    <div id="orderDetails" class="order-details"></div>
+
+
+                    <button id="collectBtn" class="gold-button collect-button">
+                        <i class="fas fa-check-circle"></i>
+                        MARK AS COLLECTED
+                    </button>
+
+                </div>
+
+            </section>
+
+
+
+            <!-- SECTION 3: RECENT ORDERS -->
+            <section id="recentOrdersSection" class="page-section hidden">
+
+                <div class="page-heading">
+
+                    <p class="section-tag">ORDER ACTIVITY</p>
+
+                    <h1>Recent <span>Orders</span></h1>
+
+                    <p>
+                        View printing orders and their collection status.
+                    </p>
+
+                </div>
+
+
+                <div class="glass-card table-card">
+
+                    <div class="table-heading">
+                        <h3>
+                            <i class="fas fa-list"></i>
+                            Order Records
+                        </h3>
+
+                        <span class="table-label">
+                            ORDER MANAGEMENT
+                        </span>
+                    </div>
+
+
+                    <div class="table-responsive">
+
+                        <table>
+
+                            <thead>
+                                <tr>
+                                    <th>ORDER CODE</th>
+                                    <th>STUDENT</th>
+                                    <th>DEPARTMENT</th>
+                                    <th>STATUS</th>
+                                </tr>
+                            </thead>
+
+                            <tbody id="ordersTable">
+
+                                <tr>
+                                    <td colspan="4" class="empty-message">
+                                        No orders available yet.
+                                    </td>
+                                </tr>
+
+                            </tbody>
+
+                        </table>
+
+                    </div>
+
+                </div>
+
+            </section>
+
+
+            <!-- FOOTER -->
+            <footer class="dashboard-footer">
+
+                <p>© 2026 Automation for Amenities</p>
+
+                <p>
+                    <i class="fas fa-shield-halved"></i>
+                    Admin Control Interface
+                </p>
+
+            </footer>
+
+        </main>
+
+    </section>
+
+
+    <script src="script.js"></script>
+
+</body>
+
+</html>
