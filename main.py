@@ -1,51 +1,35 @@
-
-import os
-import uuid
-import secrets
-import qrcode
-import pymupdf as fitz
-
+from datetime import datetime, timedelta
 from pathlib import Path
-from dotenv import load_dotenv
+import secrets
+import string
+import uuid
 
-from fastapi import (
-    FastAPI,
-    Depends,
-    HTTPException,
-    UploadFile,
-    File,
-    Query
-)
+from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
+from sqlalchemy import desc, text
 from sqlalchemy.orm import Session
-from sqlalchemy import text
 
-from database import engine, get_db, Base
-
+from database import Base, engine, get_db
 from models import (
-    Student,
-    Document,
-    PrintOrder,
+    CampusFile,
     CostEstimate,
+    Document,
+    Feedback,
+    PrintOrder,
     QRPass,
-    RecentActivity
+    RecentActivity,
+    Student,
+    TemporaryVault,
 )
 
-
-# --------------------------------------------------
-# ENVIRONMENT
-# --------------------------------------------------
-
-load_dotenv()
-
-app = FastAPI(title="Automation for Amenities API")
-
-
-# --------------------------------------------------
-# CORS
-# --------------------------------------------------
+app = FastAPI(
+    title="Automation for Amenities API",
+    description="Backend API for the student printing dashboard",
+    version="1.0.0",
+)
 
 app.add_middleware(
     CORSMiddleware,
@@ -53,36 +37,28 @@ app.add_middleware(
         "http://localhost:5500",
         "http://127.0.0.1:5500",
         "http://localhost:3000",
-        "http://127.0.0.1:3000",
-        "https://demo-nine-black-11.vercel.app"
+        "http://127.0.0.1:8000",
+        "https://demo-nine-black-11.vercel.app",
     ],
     allow_credentials=True,
     allow_methods=["*"],
-    allow_headers=["*"]
+    allow_headers=["*"],
 )
 
+BASE_DIR = Path(__file__).resolve().parent
+UPLOAD_DIR = BASE_DIR / "uploads"
+VAULT_DIR = UPLOAD_DIR / "vault"
+CAMPUS_DIR = UPLOAD_DIR / "campus"
+QR_DIR = UPLOAD_DIR / "qr"
 
-# --------------------------------------------------
-# DATABASE
-# --------------------------------------------------
+for folder in (VAULT_DIR, CAMPUS_DIR, QR_DIR):
+    folder.mkdir(parents=True, exist_ok=True)
 
-Base.metadata.create_all(bind=engine)
-
-
-# --------------------------------------------------
-# FILE STORAGE
-# --------------------------------------------------
-
-UPLOAD_DIR = Path("uploads")
-UPLOAD_DIR.mkdir(exist_ok=True)
-
-GENERATED_DIR = Path("generated")
-GENERATED_DIR.mkdir(exist_ok=True)
-
-QR_DIR = Path("qr_codes")
-QR_DIR.mkdir(exist_ok=True)
+app.mount("/uploads", StaticFiles(directory=str(UPLOAD_DIR)), name="uploads")
 
 MAX_FILE_SIZE = 50 * 1024 * 1024
+VAULT_HOURS = 3
+CAMPUS_FILE_HOURS = 3
 
 ALLOWED_EXTENSIONS = {
     ".pdf",
@@ -91,956 +67,735 @@ ALLOWED_EXTENSIONS = {
     ".ppt",
     ".pptx",
     ".txt",
-    ".csv",
-    ".xls",
-    ".xlsx",
     ".jpg",
     ".jpeg",
-    ".png"
+    ".png",
 }
 
-# Set PUBLIC_API_URL in .env when deploying the backend.
-PUBLIC_API_URL = os.getenv(
-    "PUBLIC_API_URL",
-    "http://127.0.0.1:8000"
-).rstrip("/")
+PRINT_RATES = {
+    "Black & White": 2,
+    "Colour": 10,
+}
+
+ALLOWED_ORDER_STATUSES = {
+    "Order Placed",
+    "Order Confirmed",
+    "Processing",
+    "Printing",
+    "Ready for Collection",
+    "Collected",
+    "Completed",
+}
 
 
-# --------------------------------------------------
-# HOME
-# --------------------------------------------------
+@app.on_event("startup")
+def on_startup():
+    Base.metadata.create_all(bind=engine)
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "ALTER TABLE print_orders ADD COLUMN IF NOT EXISTS order_code VARCHAR UNIQUE;"
+            )
+        )
+        conn.execute(
+            text(
+                "CREATE INDEX IF NOT EXISTS ix_print_orders_order_code ON print_orders (order_code);"
+            )
+        )
+
+
+def success(data, message="Success"):
+    return {"success": True, "message": message, "data": data}
+
+
+def save_activity(
+    db: Session,
+    student_id: int,
+    title: str,
+    description: str,
+    order_id: int | None = None,
+):
+    db.add(
+        RecentActivity(
+            student_id=student_id,
+            order_id=order_id,
+            activity_title=title,
+            activity_description=description,
+        )
+    )
+
+
+def generate_tracking_id(db: Session) -> str:
+    characters = string.ascii_uppercase + string.digits
+    while True:
+        random_part = "".join(secrets.choice(characters) for _ in range(5))
+        tracking_id = f"AFA-{datetime.now().strftime('%y%m%d')}-{random_part}"
+        if not db.query(PrintOrder).filter(PrintOrder.tracking_id == tracking_id).first():
+            return tracking_id
+
+
+def generate_order_code(db: Session) -> str:
+    while True:
+        suffix = secrets.token_hex(3).upper()
+        code = f"ORD-{datetime.now().strftime('%Y%m%d')}-{suffix}"
+        if not db.query(PrintOrder).filter(PrintOrder.order_code == code).first():
+            return code
+
+
+def generate_collection_code(db: Session) -> str:
+    characters = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+    while True:
+        code = "".join(secrets.choice(characters) for _ in range(8))
+        collection_code = f"AFA-{code[:4]}-{code[4:]}"
+        if not db.query(QRPass).filter(QRPass.pass_token == collection_code).first():
+            return collection_code
+
+
+def get_file_extension(filename: str) -> str:
+    return Path(filename or "").suffix.lower()
+
+
+async def save_upload_file(upload_file: UploadFile, folder: Path) -> tuple[Path, int]:
+    extension = get_file_extension(upload_file.filename or "")
+    if extension not in ALLOWED_EXTENSIONS:
+        raise HTTPException(status_code=415, detail="This file type is not supported.")
+
+    contents = await upload_file.read()
+    if not contents:
+        raise HTTPException(status_code=400, detail="The uploaded file is empty.")
+    if len(contents) > MAX_FILE_SIZE:
+        raise HTTPException(status_code=413, detail="File size exceeds the 50 MB limit.")
+
+    destination = folder / f"{uuid.uuid4().hex}{extension}"
+    with open(destination, "wb") as out_file:
+        out_file.write(contents)
+
+    return destination, len(contents)
+
+
+def delete_physical_file(file_path: str | None):
+    if not file_path:
+        return
+    path = Path(file_path)
+    if path.exists() and path.is_file():
+        path.unlink()
+
+
+def get_order_response(order: PrintOrder, db: Session) -> dict:
+    document = db.query(Document).filter(Document.document_id == order.document_id).first()
+    qr_pass = db.query(QRPass).filter(QRPass.order_id == order.order_id).first()
+    estimate = db.query(CostEstimate).filter(CostEstimate.order_id == order.order_id).first()
+    student = db.query(Student).filter(Student.student_id == order.student_id).first()
+
+    return {
+        "orderId": order.order_id,
+        "orderCode": order.order_code or generate_order_code(db),
+        "trackingId": order.tracking_id,
+        "studentName": student.student_name if student else "",
+        "rollNumber": student.roll_number if student else "",
+        "department": student.department if student else "",
+        "documentId": order.document_id,
+        "documentName": document.file_name if document else "",
+        "service": order.print_type,
+        "copies": order.copies,
+        "pages": order.pages,
+        "selectedPages": order.selected_pages or [],
+        "sides": order.print_sides,
+        "orientation": order.orientation,
+        "paperSize": order.paper_size or "A4",
+        "pagesPerSheet": order.pages_per_sheet or 1,
+        "margins": order.margins or "Default",
+        "scale": order.scale or "Default",
+        "scalePercent": order.scale_percent or 100,
+        "headersFooters": bool(order.headers_footers),
+        "backgroundGraphics": bool(order.background_graphics),
+        "notes": order.notes or "",
+        "status": order.status,
+        "estimatedCost": float(estimate.total_cost) if estimate else 0.0,
+        "collectionCode": qr_pass.pass_token if qr_pass else None,
+        "qrImagePath": qr_pass.qr_image_path if qr_pass else None,
+        "createdAt": order.created_at.isoformat() if order.created_at else None,
+    }
+
 
 @app.get("/")
 def home():
-    return {
-        "message": "Automation for Amenities Backend is Running!"
-    }
+    return {"message": "Automation for Amenities API is running", "status": "online"}
 
-
-# --------------------------------------------------
-# DATABASE HEALTH CHECK
-# --------------------------------------------------
 
 @app.get("/health")
-def health_check(db: Session = Depends(get_db)):
+def health(db: Session = Depends(get_db)):
     try:
         db.execute(text("SELECT 1"))
-
-        return {
-            "status": "connected",
-            "database": "PostgreSQL"
-        }
-
+        return {"success": True, "database": "PostgreSQL connected", "status": "healthy"}
     except Exception:
-        raise HTTPException(
-            status_code=500,
-            detail="Database connection failed"
-        )
+        raise HTTPException(status_code=503, detail="Database connection failed.")
 
 
-# --------------------------------------------------
-# STUDENT LOGIN
-# --------------------------------------------------
-
-class StudentLogin(BaseModel):
-    student_name: str = Field(min_length=1, max_length=100)
-    roll_number: str = Field(min_length=1, max_length=30)
-    department: str = Field(min_length=1, max_length=100)
+class LoginRequest(BaseModel):
+    student_name: str
+    roll_number: str
+    department: str
 
 
 @app.post("/login")
-def student_login(
-    student: StudentLogin,
-    db: Session = Depends(get_db)
-):
-    roll_number = student.roll_number.strip()
+def student_login(request: LoginRequest, db: Session = Depends(get_db)):
+    name = request.student_name.strip()
+    roll = request.roll_number.strip()
+    department = request.department.strip()
 
-    existing_student = db.query(Student).filter(
-        Student.roll_number == roll_number
-    ).first()
+    if not name or not roll or not department:
+        raise HTTPException(status_code=400, detail="Enter all student details.")
 
-    if existing_student:
-
-        existing_student.student_name = student.student_name.strip()
-        existing_student.department = student.department.strip()
-
-        db.commit()
-        db.refresh(existing_student)
-
-        return {
-            "message": "Login successful",
-            "student_id": existing_student.student_id,
-            "student_name": existing_student.student_name,
-            "roll_number": existing_student.roll_number,
-            "department": existing_student.department
-        }
-
-    new_student = Student(
-        student_name=student.student_name.strip(),
-        roll_number=roll_number,
-        department=student.department.strip()
+    student = (
+        db.query(Student)
+        .filter(Student.roll_number == roll, Student.department == department)
+        .first()
     )
 
-    try:
-        db.add(new_student)
-        db.commit()
-        db.refresh(new_student)
-
-        return {
-            "message": "Student registered successfully",
-            "student_id": new_student.student_id,
-            "student_name": new_student.student_name,
-            "roll_number": new_student.roll_number,
-            "department": new_student.department
-        }
-
-    except Exception:
-        db.rollback()
-
-        raise HTTPException(
-            status_code=500,
-            detail="Unable to register student."
-        )
-
-
-# --------------------------------------------------
-# DOCUMENT UPLOAD
-# --------------------------------------------------
-
-@app.post("/documents/upload")
-async def upload_document(
-    student_id: int = Query(...),
-    file: UploadFile = File(...),
-    db: Session = Depends(get_db)
-):
-
-    student = db.query(Student).filter(
-        Student.student_id == student_id
-    ).first()
-
-    if not student:
-        raise HTTPException(
-            status_code=404,
-            detail="Student not found. Please login again."
-        )
-
-    original_name = Path(file.filename or "").name
-    extension = Path(original_name).suffix.lower()
-
-    if extension not in ALLOWED_EXTENSIONS:
-        raise HTTPException(
-            status_code=400,
-            detail="Unsupported file format."
-        )
-
-    content = await file.read()
-
-    if not content:
-        raise HTTPException(
-            status_code=400,
-            detail="The uploaded file is empty."
-        )
-
-    if len(content) > MAX_FILE_SIZE:
-        raise HTTPException(
-            status_code=413,
-            detail="Maximum file size is 50 MB."
-        )
-
-    student_folder = UPLOAD_DIR / str(student_id)
-    student_folder.mkdir(parents=True, exist_ok=True)
-
-    stored_name = f"{uuid.uuid4().hex}{extension}"
-    saved_path = student_folder / stored_name
-
-    try:
-
-        with open(saved_path, "wb") as output_file:
-            output_file.write(content)
-
-        page_count = 0
-
-        if extension == ".pdf":
-
-            try:
-                with fitz.open(saved_path) as pdf:
-                    page_count = pdf.page_count
-
-            except Exception:
-                saved_path.unlink(missing_ok=True)
-
-                raise HTTPException(
-                    status_code=400,
-                    detail="Invalid or damaged PDF file."
-                )
-
-        new_document = Document(
-            student_id=student_id,
-            file_name=original_name,
-            file_path=str(saved_path),
-            file_type=extension.lstrip("."),
-            file_size=len(content),
-            page_count=page_count
-        )
-
-        db.add(new_document)
-        db.commit()
-        db.refresh(new_document)
-
-        return {
-            "message": "Document uploaded successfully",
-            "document_id": new_document.document_id,
-            "file_name": new_document.file_name,
-            "file_type": new_document.file_type,
-            "file_size": new_document.file_size,
-            "page_count": new_document.page_count
-        }
-
-    except HTTPException:
-        raise
-
-    except Exception:
-        db.rollback()
-        saved_path.unlink(missing_ok=True)
-
-        raise HTTPException(
-            status_code=500,
-            detail="Unable to upload document."
-        )
-
-    finally:
-        await file.close()
-
-
-# --------------------------------------------------
-# GET STUDENT DOCUMENTS
-# --------------------------------------------------
-
-@app.get("/students/{student_id}/documents")
-def get_student_documents(
-    student_id: int,
-    db: Session = Depends(get_db)
-):
-
-    student = db.query(Student).filter(
-        Student.student_id == student_id
-    ).first()
-
-    if not student:
-        raise HTTPException(
-            status_code=404,
-            detail="Student not found."
-        )
-
-    documents = db.query(Document).filter(
-        Document.student_id == student_id
-    ).order_by(Document.uploaded_at.desc()).all()
-
-    return [
-        {
-            "document_id": document.document_id,
-            "file_name": document.file_name,
-            "file_type": document.file_type,
-            "file_size": document.file_size,
-            "page_count": document.page_count,
-            "uploaded_at": document.uploaded_at
-        }
-        for document in documents
-    ]
-
-
-# --------------------------------------------------
-# PAGE SELECTION REQUEST
-# --------------------------------------------------
-
-class PageSelection(BaseModel):
-    selected_pages: str = Field(
-        min_length=1,
-        max_length=2000
-    )
-
-
-# --------------------------------------------------
-# PARSE AND VALIDATE SELECTED PAGES
-# --------------------------------------------------
-
-def parse_selected_pages(
-    selection: str,
-    total_pages: int
-):
-
-    selection = selection.strip()
-
-    if selection.lower() == "all":
-        return list(range(1, total_pages + 1))
-
-    if not selection:
-        raise HTTPException(
-            status_code=400,
-            detail="Please enter the pages to select."
-        )
-
-    selected = []
-    parts = selection.split(",")
-
-    for part in parts:
-
-        part = part.strip()
-
-        if not part:
-            raise HTTPException(
-                status_code=400,
-                detail="Invalid page selection."
-            )
-
-        if "-" in part:
-
-            if part.count("-") != 1:
-                raise HTTPException(
-                    status_code=400,
-                    detail=f"Invalid page range: {part}"
-                )
-
-            start_text, end_text = part.split("-")
-
-            try:
-                start_page = int(start_text.strip())
-                end_page = int(end_text.strip())
-
-            except ValueError:
-                raise HTTPException(
-                    status_code=400,
-                    detail=f"Invalid page range: {part}"
-                )
-
-            if start_page > end_page:
-                raise HTTPException(
-                    status_code=400,
-                    detail="The starting page cannot exceed the ending page."
-                )
-
-            pages = list(
-                range(start_page, end_page + 1)
-            )
-
-        else:
-
-            try:
-                pages = [int(part)]
-
-            except ValueError:
-                raise HTTPException(
-                    status_code=400,
-                    detail=f"Invalid page number: {part}"
-                )
-
-        for page in pages:
-
-            if page < 1 or page > total_pages:
-                raise HTTPException(
-                    status_code=400,
-                    detail=(
-                        f"Page {page} does not exist. "
-                        f"This PDF has {total_pages} pages."
-                    )
-                )
-
-            if page in selected:
-                raise HTTPException(
-                    status_code=400,
-                    detail=f"Page {page} has been selected more than once."
-                )
-
-            selected.append(page)
-
-    if not selected:
-        raise HTTPException(
-            status_code=400,
-            detail="No pages were selected."
-        )
-
-    return selected
-
-
-# --------------------------------------------------
-# GENERATE SELECTED-PAGE PDF
-# --------------------------------------------------
-
-def generate_selected_pdf(
-    document: Document,
-    student_id: int,
-    selection: str
-):
-
-    if document.student_id != student_id:
-        raise HTTPException(
-            status_code=403,
-            detail="You cannot access this document."
-        )
-
-    if (document.file_type or "").lower() != "pdf":
-        raise HTTPException(
-            status_code=400,
-            detail="Selected-page extraction is currently available for PDF files."
-        )
-
-    source_path = Path(document.file_path)
-
-    if not source_path.is_file():
-        raise HTTPException(
-            status_code=404,
-            detail="Original uploaded PDF was not found."
-        )
-
-    student_output_folder = GENERATED_DIR / str(student_id)
-    student_output_folder.mkdir(parents=True, exist_ok=True)
-
-    output_path = (
-        student_output_folder /
-        f"{uuid.uuid4().hex}.pdf"
-    )
-
-    try:
-
-        with fitz.open(source_path) as source_pdf:
-
-            total_pages = source_pdf.page_count
-
-            selected_pages = parse_selected_pages(
-                selection,
-                total_pages
-            )
-
-            with fitz.open() as output_pdf:
-
-                for page_number in selected_pages:
-
-                    output_pdf.insert_pdf(
-                        source_pdf,
-                        from_page=page_number - 1,
-                        to_page=page_number - 1
-                    )
-
-                output_pdf.save(output_path)
-
-        return output_path, selected_pages
-
-    except HTTPException:
-        raise
-
-    except Exception:
-        output_path.unlink(missing_ok=True)
-
-        raise HTTPException(
-            status_code=500,
-            detail="Unable to generate the selected-page PDF."
-        )
-
-
-# --------------------------------------------------
-# SELECTED-PAGE SCROLLABLE PREVIEW
-# --------------------------------------------------
-
-@app.post("/documents/{document_id}/preview")
-def preview_selected_pages(
-    document_id: int,
-    student_id: int = Query(...),
-    selection: PageSelection = ...,
-    db: Session = Depends(get_db)
-):
-
-    document = db.query(Document).filter(
-        Document.document_id == document_id
-    ).first()
-
-    if not document:
-        raise HTTPException(
-            status_code=404,
-            detail="Document not found."
-        )
-
-    output_path, selected_pages = generate_selected_pdf(
-        document,
-        student_id,
-        selection.selected_pages
-    )
-
-    return FileResponse(
-        path=str(output_path),
-        media_type="application/pdf",
-        filename="selected_pages_preview.pdf",
-        content_disposition_type="inline",
-        headers={
-            "X-Selected-Page-Count": str(len(selected_pages))
-        }
-    )
-
-
-# --------------------------------------------------
-# FINAL PRINT-READY PDF DOWNLOAD
-# --------------------------------------------------
-
-@app.post("/documents/{document_id}/extract-pages")
-def extract_selected_pages(
-    document_id: int,
-    student_id: int = Query(...),
-    selection: PageSelection = ...,
-    db: Session = Depends(get_db)
-):
-
-    document = db.query(Document).filter(
-        Document.document_id == document_id
-    ).first()
-
-    if not document:
-        raise HTTPException(
-            status_code=404,
-            detail="Document not found."
-        )
-
-    output_path, selected_pages = generate_selected_pdf(
-        document,
-        student_id,
-        selection.selected_pages
-    )
-
-    return FileResponse(
-        path=str(output_path),
-        media_type="application/pdf",
-        filename="print_ready_selected_pages.pdf",
-        content_disposition_type="attachment",
-        headers={
-            "X-Selected-Page-Count": str(len(selected_pages))
-        }
-    )
-
-
-# --------------------------------------------------
-# CREATE PRINT ORDER REQUEST
-# --------------------------------------------------
-
-class CreateOrderRequest(BaseModel):
-
-    student_id: int
-    document_id: int
-
-    print_type: str = Field(
-        pattern="^(Black & White|Colour)$"
-    )
-
-    copies: int = Field(
-        default=1,
-        ge=1,
-        le=100
-    )
-
-    selected_pages: str = Field(
-        min_length=1,
-        max_length=2000
-    )
-
-    print_sides: str = Field(
-        default="Single-sided",
-        pattern="^(Single-sided|Double-sided)$"
-    )
-
-    orientation: str = Field(
-        default="Portrait",
-        pattern="^(Portrait|Landscape)$"
-    )
-
-    notes: str | None = None
-
-
-# --------------------------------------------------
-# CREATE PRINT ORDER + BACKEND QR GENERATION
-# --------------------------------------------------
-
-@app.post("/orders/create")
-def create_print_order(
-    request: CreateOrderRequest,
-    db: Session = Depends(get_db)
-):
-
-    qr_path = None
-
-    # Verify student
-
-    student = db.query(Student).filter(
-        Student.student_id == request.student_id
-    ).first()
-
-    if not student:
-        raise HTTPException(
-            status_code=404,
-            detail="Student not found."
-        )
-
-    # Verify document ownership
-
-    document = db.query(Document).filter(
-        Document.document_id == request.document_id,
-        Document.student_id == request.student_id
-    ).first()
-
-    if not document:
-        raise HTTPException(
-            status_code=404,
-            detail="Document not found."
-        )
-
-    if (document.file_type or "").lower() != "pdf":
-        raise HTTPException(
-            status_code=400,
-            detail="Print orders currently support PDF files only."
-        )
-
-    # Validate the original PDF and selected pages
-
-    source_path = Path(document.file_path)
-
-    if not source_path.is_file():
-        raise HTTPException(
-            status_code=404,
-            detail="Original PDF file was not found."
-        )
-
-    try:
-        with fitz.open(source_path) as pdf:
-            selected_pages = parse_selected_pages(
-                request.selected_pages,
-                pdf.page_count
-            )
-
-    except HTTPException:
-        raise
-
-    except Exception:
-        raise HTTPException(
-            status_code=400,
-            detail="Unable to read the original PDF."
-        )
-
-    # Backend cost calculation
-
-    cost_per_page = (
-        2.00
-        if request.print_type == "Black & White"
-        else 10.00
-    )
-
-    total_pages = len(selected_pages)
-
-    total_cost = (
-        cost_per_page *
-        total_pages *
-        request.copies
-    )
-
-    # Generate unique identifiers
-
-    tracking_id = (
-        "ORD-" +
-        uuid.uuid4().hex[:12].upper()
-    )
-
-    pass_token = secrets.token_urlsafe(32)
-
-    qr_folder = QR_DIR / str(request.student_id)
-    qr_folder.mkdir(parents=True, exist_ok=True)
-
-    qr_path = qr_folder / f"{pass_token}.png"
-
-    try:
-
-        # Create order
-
-        new_order = PrintOrder(
-            tracking_id=tracking_id,
-            student_id=request.student_id,
-            document_id=request.document_id,
-            print_type=request.print_type,
-            copies=request.copies,
-            selected_pages=selected_pages,
-            pages=total_pages,
-            print_sides=request.print_sides,
-            orientation=request.orientation,
-            notes=request.notes,
-            status="Pending"
-        )
-
-        db.add(new_order)
+    if student:
+        student.student_name = name
+    else:
+        student = Student(student_name=name, roll_number=roll, department=department)
+        db.add(student)
         db.flush()
 
-        # Save cost estimate
+    save_activity(
+        db,
+        student.student_id,
+        "Student Logged In",
+        f"{name} logged into the dashboard.",
+    )
+    db.commit()
+    db.refresh(student)
 
-        estimate = CostEstimate(
-            order_id=new_order.order_id,
-            cost_per_page=cost_per_page,
-            total_pages=total_pages,
-            copies=request.copies,
-            total_cost=total_cost
-        )
-
-        db.add(estimate)
-
-        # Generate QR code.
-        # The QR contains only the secure token URL.
-
-        qr_url = (
-            f"{PUBLIC_API_URL}/passes/{pass_token}"
-        )
-
-        qr_image = qrcode.make(qr_url)
-        qr_image.save(qr_path)
-
-        # Save QR pass
-
-        new_pass = QRPass(
-            order_id=new_order.order_id,
-            pass_token=pass_token,
-            qr_image_path=str(qr_path),
-            pass_status="Active"
-        )
-
-        db.add(new_pass)
-
-        # Save recent activity
-
-        activity = RecentActivity(
-            student_id=request.student_id,
-            order_id=new_order.order_id,
-            activity_title="Print order created",
-            activity_description=(
-                f"Order {tracking_id} was created successfully."
-            )
-        )
-
-        db.add(activity)
-
-        db.commit()
-        db.refresh(new_order)
-
-        return {
-            "message": "Print order created successfully",
-            "order_id": new_order.order_id,
-            "tracking_id": new_order.tracking_id,
-            "document_id": document.document_id,
-            "document_name": document.file_name,
-            "selected_pages": selected_pages,
-            "total_pages": total_pages,
-            "copies": request.copies,
-            "print_type": request.print_type,
-            "print_sides": request.print_sides,
-            "orientation": request.orientation,
-            "cost_per_page": cost_per_page,
-            "total_cost": total_cost,
-            "status": new_order.status,
-            "qr_image_url": (
-                f"{PUBLIC_API_URL}/passes/{pass_token}/qr"
-            )
+    return success(
+        {
+            "student_id": student.student_id,
+            "student_name": student.student_name,
+            "roll_number": student.roll_number,
+            "department": student.department,
         }
-
-    except Exception:
-        db.rollback()
-
-        if qr_path:
-            qr_path.unlink(missing_ok=True)
-
-        raise HTTPException(
-            status_code=500,
-            detail="Unable to create the print order."
-        )
-
-
-# --------------------------------------------------
-# GET QR IMAGE
-# --------------------------------------------------
-
-@app.get("/passes/{pass_token}/qr")
-def get_qr_image(
-    pass_token: str,
-    db: Session = Depends(get_db)
-):
-
-    qr_pass = db.query(QRPass).filter(
-        QRPass.pass_token == pass_token
-    ).first()
-
-    if not qr_pass:
-        raise HTTPException(
-            status_code=404,
-            detail="QR pass not found."
-        )
-
-    qr_path = Path(qr_pass.qr_image_path)
-
-    if not qr_path.is_file():
-        raise HTTPException(
-            status_code=404,
-            detail="QR image file not found."
-        )
-
-    return FileResponse(
-        path=str(qr_path),
-        media_type="image/png",
-        filename="collection_pass.png"
     )
 
 
-# --------------------------------------------------
-# GET COLLECTION PASS DETAILS
-# --------------------------------------------------
-
-@app.get("/passes/{pass_token}")
-def get_collection_pass(
-    pass_token: str,
-    db: Session = Depends(get_db)
+@app.post("/vault/upload")
+async def upload_to_vault(
+    student_id: int = Form(...),
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
 ):
+    student = db.query(Student).filter(Student.student_id == student_id).first()
+    if not student:
+        raise HTTPException(status_code=404, detail="Student not found.")
 
-    qr_pass = db.query(QRPass).filter(
-        QRPass.pass_token == pass_token
-    ).first()
+    destination, file_size = await save_upload_file(file, VAULT_DIR)
+    now = datetime.now()
 
-    if not qr_pass:
-        raise HTTPException(
-            status_code=404,
-            detail="Collection pass not found."
+    vault_record = TemporaryVault(
+        student_id=student_id,
+        file_name=file.filename,
+        file_path=str(destination),
+        file_size=file_size,
+        saved_at=now,
+        expires_at=now + timedelta(hours=VAULT_HOURS),
+    )
+    db.add(vault_record)
+    save_activity(
+        db,
+        student_id,
+        "File Added to Temporary Vault",
+        f"{file.filename} was uploaded.",
+    )
+    db.commit()
+    db.refresh(vault_record)
+
+    return success(
+        {
+            "vault_id": vault_record.vault_id,
+            "file_name": vault_record.file_name,
+            "file_size": vault_record.file_size,
+            "expires_at": vault_record.expires_at.isoformat(),
+        },
+        "File uploaded successfully.",
+    )
+
+
+@app.get("/vault/{student_id}")
+def get_vault_files(student_id: int, db: Session = Depends(get_db)):
+    now = datetime.now()
+    expired_files = (
+        db.query(TemporaryVault)
+        .filter(TemporaryVault.student_id == student_id, TemporaryVault.expires_at <= now)
+        .all()
+    )
+    for item in expired_files:
+        delete_physical_file(item.file_path)
+        db.delete(item)
+    if expired_files:
+        db.commit()
+
+    files = (
+        db.query(TemporaryVault)
+        .filter(TemporaryVault.student_id == student_id, TemporaryVault.expires_at > now)
+        .order_by(desc(TemporaryVault.saved_at))
+        .all()
+    )
+
+    return success(
+        [
+            {
+                "vault_id": item.vault_id,
+                "file_name": item.file_name,
+                "file_size": item.file_size,
+                "saved_at": item.saved_at.isoformat(),
+                "expires_at": item.expires_at.isoformat(),
+            }
+            for item in files
+        ]
+    )
+
+
+@app.get("/vault/file/{vault_id}")
+def get_vault_file_content(vault_id: int, db: Session = Depends(get_db)):
+    item = db.query(TemporaryVault).filter(TemporaryVault.vault_id == vault_id).first()
+    if not item:
+        raise HTTPException(status_code=404, detail="Vault file not found.")
+
+    if item.expires_at <= datetime.now():
+        delete_physical_file(item.file_path)
+        db.delete(item)
+        db.commit()
+        raise HTTPException(status_code=410, detail="Vault file has expired.")
+
+    path = Path(item.file_path)
+    if not path.exists() or not path.is_file():
+        raise HTTPException(status_code=404, detail="Stored file not found on disk.")
+
+    return FileResponse(path=str(path), filename=item.file_name)
+
+
+@app.delete("/vault/{vault_id}")
+def delete_vault_file(vault_id: int, student_id: int, db: Session = Depends(get_db)):
+    item = (
+        db.query(TemporaryVault)
+        .filter(TemporaryVault.vault_id == vault_id, TemporaryVault.student_id == student_id)
+        .first()
+    )
+    if not item:
+        raise HTTPException(status_code=404, detail="Vault file not found.")
+
+    delete_physical_file(item.file_path)
+    db.delete(item)
+    db.commit()
+
+    return success({"vault_id": vault_id}, "File deleted successfully.")
+
+
+class OrderRequest(BaseModel):
+    student_id: int
+    vault_id: int | str
+    order_code: str | None = None
+    tracking_id: str | None = None
+    collection_code: str | None = None
+    print_type: str
+    copies: int = Field(ge=1, le=500)
+    pages: int = Field(ge=1, le=10000)
+    selected_pages: list[int]
+    print_sides: str = "Single-sided"
+    orientation: str = "Portrait"
+    paper_size: str = "A4"
+    pages_per_sheet: int = Field(default=1, ge=1, le=16)
+    margins: str = "Default"
+    scale: str = "Default"
+    scale_percent: int = Field(default=100, ge=10, le=200)
+    headers_footers: bool = True
+    background_graphics: bool = False
+    notes: str = ""
+
+
+@app.post("/orders")
+def create_order(request: OrderRequest, db: Session = Depends(get_db)):
+    student = db.query(Student).filter(Student.student_id == request.student_id).first()
+    if not student:
+        raise HTTPException(status_code=404, detail="Student not found.")
+
+    vault_query = db.query(TemporaryVault).filter(TemporaryVault.student_id == request.student_id)
+    if str(request.vault_id).isdigit():
+        vault_file = vault_query.filter(TemporaryVault.vault_id == int(request.vault_id)).first()
+    else:
+        vault_file = vault_query.order_by(desc(TemporaryVault.saved_at)).first()
+
+    if not vault_file:
+        raise HTTPException(status_code=404, detail="Temporary file not found.")
+
+    if vault_file.expires_at <= datetime.now():
+        raise HTTPException(status_code=410, detail="The uploaded file has expired.")
+
+    if request.print_type not in PRINT_RATES:
+        raise HTTPException(status_code=422, detail="Invalid printing type.")
+
+    selected_pages = sorted(set(request.selected_pages))
+    if not selected_pages or any(page < 1 or page > request.pages for page in selected_pages):
+        raise HTTPException(status_code=422, detail="Invalid selected page numbers.")
+
+    document = Document(
+        student_id=request.student_id,
+        file_name=vault_file.file_name,
+        file_path=vault_file.file_path,
+        file_type=get_file_extension(vault_file.file_name).lstrip("."),
+        file_size=vault_file.file_size,
+        page_count=request.pages,
+        document_status="Order Placed",
+    )
+    db.add(document)
+    db.flush()
+
+    rate = PRINT_RATES[request.print_type]
+    printable_pages = len(selected_pages)
+    total_cost = rate * printable_pages * request.copies
+
+    tracking_id = (
+        request.tracking_id.strip()
+        if request.tracking_id
+        and not db.query(PrintOrder).filter(PrintOrder.tracking_id == request.tracking_id.strip()).first()
+        else generate_tracking_id(db)
+    )
+    order_code = (
+        request.order_code.strip()
+        if request.order_code
+        and not db.query(PrintOrder).filter(PrintOrder.order_code == request.order_code.strip()).first()
+        else generate_order_code(db)
+    )
+    collection_code = (
+        request.collection_code.strip()
+        if request.collection_code
+        and not db.query(QRPass).filter(QRPass.pass_token == request.collection_code.strip()).first()
+        else generate_collection_code(db)
+    )
+
+    order = PrintOrder(
+        order_code=order_code,
+        tracking_id=tracking_id,
+        student_id=request.student_id,
+        document_id=document.document_id,
+        print_type=request.print_type,
+        copies=request.copies,
+        selected_pages=selected_pages,
+        pages=request.pages,
+        print_sides=request.print_sides,
+        orientation=request.orientation,
+        paper_size=request.paper_size,
+        pages_per_sheet=request.pages_per_sheet,
+        margins=request.margins,
+        scale=request.scale,
+        scale_percent=request.scale_percent if request.scale == "Custom" else 100,
+        headers_footers=request.headers_footers,
+        background_graphics=request.background_graphics,
+        notes=request.notes,
+        status="Order Placed",
+    )
+    db.add(order)
+    db.flush()
+
+    db.add(
+        CostEstimate(
+            order_id=order.order_id,
+            cost_per_page=rate,
+            total_pages=printable_pages,
+            copies=request.copies,
+            total_cost=total_cost,
         )
+    )
 
-    if qr_pass.pass_status != "Active":
-        raise HTTPException(
-            status_code=403,
-            detail="This collection pass is no longer active."
+    qr_image_path = None
+    try:
+        import qrcode
+
+        qr_filename = f"{uuid.uuid4().hex}.png"
+        qr_image = qrcode.make(f"AFA|{tracking_id}|{collection_code}")
+        qr_image.save(QR_DIR / qr_filename)
+        qr_image_path = f"/uploads/qr/{qr_filename}"
+    except ImportError:
+        qr_image_path = None
+
+    db.add(
+        QRPass(
+            order_id=order.order_id,
+            pass_token=collection_code,
+            qr_image_path=qr_image_path,
+            pass_status="Active",
         )
+    )
 
-    order = db.query(PrintOrder).filter(
-        PrintOrder.order_id == qr_pass.order_id
-    ).first()
+    save_activity(
+        db,
+        request.student_id,
+        "Printing Order Placed",
+        f"Order {tracking_id} was placed for {vault_file.file_name}.",
+        order.order_id,
+    )
 
-    if not order:
-        raise HTTPException(
-            status_code=404,
-            detail="Order not found."
-        )
+    db.commit()
+    db.refresh(order)
 
-    # Do not expose student personal details in the QR response.
+    return success(get_order_response(order, db), "Printing order placed successfully.")
 
-    return {
-        "tracking_id": order.tracking_id,
-        "status": order.status,
-        "pass_status": qr_pass.pass_status,
-        "selected_pages": order.selected_pages,
-        "pages": order.pages,
-        "copies": order.copies,
-        "print_type": order.print_type,
-        "created_at": order.created_at
-    }
-
-
-# --------------------------------------------------
-# TRACK PRINT ORDER
-# --------------------------------------------------
 
 @app.get("/orders/track/{tracking_id}")
-def track_print_order(
-    tracking_id: str,
-    db: Session = Depends(get_db)
-):
-
-    order = db.query(PrintOrder).filter(
-        PrintOrder.tracking_id == tracking_id
-    ).first()
-
+def track_order(tracking_id: str, db: Session = Depends(get_db)):
+    clean = tracking_id.strip()
+    order = (
+        db.query(PrintOrder)
+        .filter((PrintOrder.tracking_id == clean) | (PrintOrder.order_code == clean))
+        .first()
+    )
     if not order:
-        raise HTTPException(
-            status_code=404,
-            detail="Order not found."
-        )
+        raise HTTPException(status_code=404, detail="No order found with this tracking ID.")
 
-    estimate = db.query(CostEstimate).filter(
-        CostEstimate.order_id == order.order_id
-    ).first()
+    return success(get_order_response(order, db))
 
-    return {
-        "order_id": order.order_id,
-        "tracking_id": order.tracking_id,
-        "document_id": order.document_id,
-        "selected_pages": order.selected_pages,
-        "pages": order.pages,
-        "copies": order.copies,
-        "print_type": order.print_type,
-        "print_sides": order.print_sides,
-        "orientation": order.orientation,
-        "total_cost": (
-            float(estimate.total_cost)
-            if estimate else None
-        ),
-        "status": order.status,
-        "created_at": order.created_at
-    }
-
-
-# --------------------------------------------------
-# GET ALL ORDERS FOR A STUDENT
-# --------------------------------------------------
 
 @app.get("/students/{student_id}/orders")
-def get_student_orders(
-    student_id: int,
-    db: Session = Depends(get_db)
-):
+def student_orders(student_id: int, db: Session = Depends(get_db)):
+    orders = (
+        db.query(PrintOrder)
+        .filter(PrintOrder.student_id == student_id)
+        .order_by(desc(PrintOrder.created_at))
+        .all()
+    )
+    return success([get_order_response(order, db) for order in orders])
 
-    student = db.query(Student).filter(
-        Student.student_id == student_id
-    ).first()
 
-    if not student:
-        raise HTTPException(
-            status_code=404,
-            detail="Student not found."
-        )
+@app.get("/qr/verify/{pass_token}")
+def verify_qr_pass(pass_token: str, db: Session = Depends(get_db)):
+    qr_pass = db.query(QRPass).filter(QRPass.pass_token == pass_token.strip()).first()
+    if not qr_pass:
+        raise HTTPException(status_code=404, detail="Invalid collection code.")
+    if qr_pass.pass_status != "Active":
+        raise HTTPException(status_code=400, detail="This collection pass is not active.")
 
-    orders = db.query(PrintOrder).filter(
-        PrintOrder.student_id == student_id
-    ).order_by(PrintOrder.created_at.desc()).all()
+    order = db.query(PrintOrder).filter(PrintOrder.order_id == qr_pass.order_id).first()
+    if not order:
+        raise HTTPException(status_code=404, detail="Related order not found.")
 
-    results = []
+    student = db.query(Student).filter(Student.student_id == order.student_id).first()
+    document = db.query(Document).filter(Document.document_id == order.document_id).first()
 
-    for order in orders:
-
-        estimate = db.query(CostEstimate).filter(
-            CostEstimate.order_id == order.order_id
-        ).first()
-
-        qr_pass = db.query(QRPass).filter(
-            QRPass.order_id == order.order_id
-        ).first()
-
-        document = db.query(Document).filter(
-            Document.document_id == order.document_id
-        ).first()
-
-        results.append({
-            "order_id": order.order_id,
+    return success(
+        {
+            "valid": True,
+            "collection_code": qr_pass.pass_token,
             "tracking_id": order.tracking_id,
-            "document_name": (
-                document.file_name if document else None
-            ),
-            "selected_pages": order.selected_pages,
-            "pages": order.pages,
-            "copies": order.copies,
-            "print_type": order.print_type,
-            "total_cost": (
-                float(estimate.total_cost)
-                if estimate else None
-            ),
+            "student_name": student.student_name if student else "",
+            "roll_number": student.roll_number if student else "",
+            "document_name": document.file_name if document else "",
             "status": order.status,
-            "qr_image_url": (
-                f"{PUBLIC_API_URL}/passes/{qr_pass.pass_token}/qr"
-                if qr_pass else None
-            ),
-            "created_at": order.created_at
-        })
+            "pass_status": qr_pass.pass_status,
+        },
+        "Valid collection pass.",
+    )
 
-    return results
+
+class OrderStatusRequest(BaseModel):
+    status: str
+
+
+@app.patch("/orders/{order_id}/status")
+def update_order_status(order_id: int, request: OrderStatusRequest, db: Session = Depends(get_db)):
+    if request.status not in ALLOWED_ORDER_STATUSES:
+        raise HTTPException(status_code=422, detail="Invalid order status.")
+
+    order = db.query(PrintOrder).filter(PrintOrder.order_id == order_id).first()
+    if not order:
+        raise HTTPException(status_code=404, detail="Order not found.")
+
+    previous_status = order.status
+    order.status = request.status
+    save_activity(
+        db,
+        order.student_id,
+        "Printing Order Updated",
+        f"{previous_status} changed to {request.status}",
+        order.order_id,
+    )
+    db.commit()
+    db.refresh(order)
+
+    return success(get_order_response(order, db), "Order status updated.")
+
+
+@app.get("/students/{student_id}/activities")
+def get_recent_activities(student_id: int, db: Session = Depends(get_db)):
+    activities = (
+        db.query(RecentActivity)
+        .filter(RecentActivity.student_id == student_id)
+        .order_by(desc(RecentActivity.created_at))
+        .limit(50)
+        .all()
+    )
+    return success(
+        [
+            {
+                "activity_id": item.activity_id,
+                "title": item.activity_title,
+                "description": item.activity_description,
+                "created_at": item.created_at.isoformat() if item.created_at else None,
+            }
+            for item in activities
+        ]
+    )
+
+
+@app.post("/campus-files/upload")
+async def upload_campus_file(
+    student_id: int = Form(...),
+    title: str = Form(""),
+    subject: str = Form("General"),
+    description: str = Form(""),
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+):
+    student = db.query(Student).filter(Student.student_id == student_id).first()
+    if not student:
+        raise HTTPException(status_code=404, detail="Student not found.")
+
+    destination, file_size = await save_upload_file(file, CAMPUS_DIR)
+    clean_title = title.strip() or file.filename
+
+    campus_file = CampusFile(
+        student_id=student_id,
+        file_name=file.filename,
+        file_path=str(destination),
+        title=clean_title,
+        subject=subject,
+        description=description,
+        file_size=file_size,
+    )
+    db.add(campus_file)
+    save_activity(
+        db,
+        student_id,
+        "File Shared to Campus Library",
+        f"{clean_title} was shared.",
+    )
+    db.commit()
+    db.refresh(campus_file)
+
+    return success(
+        {
+            "campus_file_id": campus_file.campus_file_id,
+            "file_name": campus_file.file_name,
+            "title": campus_file.title,
+            "subject": campus_file.subject,
+            "description": campus_file.description,
+            "file_size": campus_file.file_size,
+            "uploaded_at": campus_file.uploaded_at.isoformat(),
+        },
+        "Campus file uploaded successfully.",
+    )
+
+
+@app.get("/campus-files")
+def get_campus_files(db: Session = Depends(get_db)):
+    expiry_limit = datetime.now() - timedelta(hours=CAMPUS_FILE_HOURS)
+    expired_files = db.query(CampusFile).filter(CampusFile.uploaded_at <= expiry_limit).all()
+    for item in expired_files:
+        delete_physical_file(item.file_path)
+        db.delete(item)
+    if expired_files:
+        db.commit()
+
+    files = db.query(CampusFile).order_by(desc(CampusFile.uploaded_at)).all()
+    return success(
+        [
+            {
+                "campus_file_id": item.campus_file_id,
+                "student_id": item.student_id,
+                "file_name": item.file_name,
+                "title": item.title,
+                "subject": item.subject,
+                "description": item.description,
+                "file_size": item.file_size,
+                "uploaded_at": item.uploaded_at.isoformat() if item.uploaded_at else None,
+            }
+            for item in files
+        ]
+    )
+
+
+@app.get("/campus-files/{campus_file_id}/download")
+def download_campus_file(campus_file_id: int, db: Session = Depends(get_db)):
+    item = db.query(CampusFile).filter(CampusFile.campus_file_id == campus_file_id).first()
+    if not item:
+        raise HTTPException(status_code=404, detail="Campus file not found.")
+
+    path = Path(item.file_path)
+    if not path.exists():
+        raise HTTPException(status_code=404, detail="File is no longer available.")
+
+    return FileResponse(path=str(path), filename=item.file_name)
+
+
+class FeedbackRequest(BaseModel):
+    student_id: int
+    category: str
+    rating: int = Field(ge=1, le=5)
+    message: str = Field(min_length=1, max_length=1000)
+
+
+@app.post("/feedback")
+def submit_feedback(request: FeedbackRequest, db: Session = Depends(get_db)):
+    student = db.query(Student).filter(Student.student_id == request.student_id).first()
+    if not student:
+        raise HTTPException(status_code=404, detail="Student not found.")
+
+    clean_message = request.message.strip()
+    feedback = Feedback(
+        student_id=request.student_id,
+        category=request.category,
+        rating=request.rating,
+        message=clean_message,
+    )
+    db.add(feedback)
+    save_activity(
+        db,
+        request.student_id,
+        "Feedback Submitted",
+        f"Feedback about {request.category} was submitted.",
+    )
+    db.commit()
+    db.refresh(feedback)
+
+    return success(
+        {
+            "feedback_id": feedback.feedback_id,
+            "category": feedback.category,
+            "rating": feedback.rating,
+            "message": feedback.message,
+            "created_at": feedback.created_at.isoformat() if feedback.created_at else None,
+        },
+        "Feedback submitted successfully.",
+    )
+
+
+@app.get("/students/{student_id}/feedback")
+def get_student_feedback(student_id: int, db: Session = Depends(get_db)):
+    records = (
+        db.query(Feedback)
+        .filter(Feedback.student_id == student_id)
+        .order_by(desc(Feedback.created_at))
+        .all()
+    )
+    return success(
+        [
+            {
+                "feedback_id": item.feedback_id,
+                "category": item.category,
+                "rating": item.rating,
+                "message": item.message,
+                "created_at": item.created_at.isoformat() if item.created_at else None,
+            }
+            for item in records
+        ]
+    )
