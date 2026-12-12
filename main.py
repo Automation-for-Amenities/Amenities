@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta
+import html
 from pathlib import Path
 import secrets
 import string
@@ -6,7 +7,7 @@ import uuid
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from sqlalchemy import desc, text
@@ -90,18 +91,8 @@ ALLOWED_ORDER_STATUSES = {
 
 @app.on_event("startup")
 def on_startup():
+    # Create all tables defined in models.py in the MySQL database.
     Base.metadata.create_all(bind=engine)
-    with engine.begin() as conn:
-        conn.execute(
-            text(
-                "ALTER TABLE print_orders ADD COLUMN IF NOT EXISTS order_code VARCHAR UNIQUE;"
-            )
-        )
-        conn.execute(
-            text(
-                "CREATE INDEX IF NOT EXISTS ix_print_orders_order_code ON print_orders (order_code);"
-            )
-        )
 
 
 def success(data, message="Success"):
@@ -135,20 +126,19 @@ def generate_tracking_id(db: Session) -> str:
 
 
 def generate_order_code(db: Session) -> str:
-    while True:
-        suffix = secrets.token_hex(3).upper()
-        code = f"ORD-{datetime.now().strftime('%Y%m%d')}-{suffix}"
+    for _ in range(100):
+        code = str(secrets.randbelow(900000) + 100000)
         if not db.query(PrintOrder).filter(PrintOrder.order_code == code).first():
             return code
+    raise HTTPException(status_code=503, detail="Unable to generate a unique six-digit order code.")
 
 
 def generate_collection_code(db: Session) -> str:
-    characters = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-    while True:
-        code = "".join(secrets.choice(characters) for _ in range(8))
-        collection_code = f"AFA-{code[:4]}-{code[4:]}"
-        if not db.query(QRPass).filter(QRPass.pass_token == collection_code).first():
-            return collection_code
+    for _ in range(100):
+        code = str(secrets.randbelow(9000) + 1000)
+        if not db.query(QRPass).filter(QRPass.pass_token == code).first():
+            return code
+    raise HTTPException(status_code=503, detail="Unable to generate a unique four-digit collection code.")
 
 
 def get_file_extension(filename: str) -> str:
@@ -218,6 +208,48 @@ def get_order_response(order: PrintOrder, db: Session) -> dict:
     }
 
 
+def build_order_print_summary(order: PrintOrder, qr_pass: QRPass, db: Session) -> dict:
+    student = db.query(Student).filter(Student.student_id == order.student_id).first()
+    document = db.query(Document).filter(Document.document_id == order.document_id).first()
+    estimate = db.query(CostEstimate).filter(CostEstimate.order_id == order.order_id).first()
+
+    selected_pages = order.selected_pages or []
+    scale_display = (
+        f"Custom ({order.scale_percent or 100}%)"
+        if order.scale == "Custom"
+        else (order.scale or "Default")
+    )
+
+    return {
+        "valid": qr_pass.pass_status == "Active",
+        "collection_code": qr_pass.pass_token,
+        "pass_status": qr_pass.pass_status,
+        "order_code": order.order_code or "",
+        "tracking_id": order.tracking_id,
+        "status": order.status,
+        "created_at": order.created_at.isoformat() if order.created_at else None,
+        "student_name": student.student_name if student else "",
+        "roll_number": student.roll_number if student else "",
+        "department": student.department if student else "",
+        "document_name": document.file_name if document else "",
+        "print_type": order.print_type,
+        "copies": order.copies,
+        "total_pages": order.pages,
+        "selected_pages": selected_pages,
+        "printable_page_count": len(selected_pages) if selected_pages else order.pages,
+        "print_sides": order.print_sides,
+        "orientation": order.orientation,
+        "paper_size": order.paper_size or "A4",
+        "pages_per_sheet": order.pages_per_sheet or 1,
+        "margins": order.margins or "Default",
+        "scale": scale_display,
+        "headers_footers": bool(order.headers_footers),
+        "background_graphics": bool(order.background_graphics),
+        "notes": order.notes or "",
+        "estimated_cost": float(estimate.total_cost) if estimate else 0.0,
+    }
+
+
 @app.get("/")
 def home():
     return {"message": "Automation for Amenities API is running", "status": "online"}
@@ -227,7 +259,7 @@ def home():
 def health(db: Session = Depends(get_db)):
     try:
         db.execute(text("SELECT 1"))
-        return {"success": True, "database": "PostgreSQL connected", "status": "healthy"}
+        return {"success": True, "database": "MySQL connected", "status": "healthy"}
     except Exception:
         raise HTTPException(status_code=503, detail="Database connection failed.")
 
@@ -395,9 +427,6 @@ def delete_vault_file(vault_id: int, student_id: int, db: Session = Depends(get_
 class OrderRequest(BaseModel):
     student_id: int
     vault_id: int | str
-    order_code: str | None = None
-    tracking_id: str | None = None
-    collection_code: str | None = None
     print_type: str
     copies: int = Field(ge=1, le=500)
     pages: int = Field(ge=1, le=10000)
@@ -455,24 +484,9 @@ def create_order(request: OrderRequest, db: Session = Depends(get_db)):
     printable_pages = len(selected_pages)
     total_cost = rate * printable_pages * request.copies
 
-    tracking_id = (
-        request.tracking_id.strip()
-        if request.tracking_id
-        and not db.query(PrintOrder).filter(PrintOrder.tracking_id == request.tracking_id.strip()).first()
-        else generate_tracking_id(db)
-    )
-    order_code = (
-        request.order_code.strip()
-        if request.order_code
-        and not db.query(PrintOrder).filter(PrintOrder.order_code == request.order_code.strip()).first()
-        else generate_order_code(db)
-    )
-    collection_code = (
-        request.collection_code.strip()
-        if request.collection_code
-        and not db.query(QRPass).filter(QRPass.pass_token == request.collection_code.strip()).first()
-        else generate_collection_code(db)
-    )
+    tracking_id = generate_tracking_id(db)
+    order_code = generate_order_code(db)
+    collection_code = generate_collection_code(db)
 
     order = PrintOrder(
         order_code=order_code,
@@ -508,22 +522,11 @@ def create_order(request: OrderRequest, db: Session = Depends(get_db)):
         )
     )
 
-    qr_image_path = None
-    try:
-        import qrcode
-
-        qr_filename = f"{uuid.uuid4().hex}.png"
-        qr_image = qrcode.make(f"AFA|{tracking_id}|{collection_code}")
-        qr_image.save(QR_DIR / qr_filename)
-        qr_image_path = f"/uploads/qr/{qr_filename}"
-    except ImportError:
-        qr_image_path = None
-
     db.add(
         QRPass(
             order_id=order.order_id,
             pass_token=collection_code,
-            qr_image_path=qr_image_path,
+            qr_image_path=None,
             pass_status="Active",
         )
     )
@@ -569,7 +572,10 @@ def student_orders(student_id: int, db: Session = Depends(get_db)):
 
 @app.get("/qr/verify/{pass_token}")
 def verify_qr_pass(pass_token: str, db: Session = Depends(get_db)):
-    qr_pass = db.query(QRPass).filter(QRPass.pass_token == pass_token.strip()).first()
+    clean_code = pass_token.strip()
+    if len(clean_code) != 4 or not clean_code.isdigit():
+        raise HTTPException(status_code=422, detail="Collection code must contain exactly four digits.")
+    qr_pass = db.query(QRPass).filter(QRPass.pass_token == clean_code).first()
     if not qr_pass:
         raise HTTPException(status_code=404, detail="Invalid collection code.")
     if qr_pass.pass_status != "Active":
@@ -579,22 +585,157 @@ def verify_qr_pass(pass_token: str, db: Session = Depends(get_db)):
     if not order:
         raise HTTPException(status_code=404, detail="Related order not found.")
 
-    student = db.query(Student).filter(Student.student_id == order.student_id).first()
-    document = db.query(Document).filter(Document.document_id == order.document_id).first()
+    details = build_order_print_summary(order, qr_pass, db)
+    return success(details, "Valid collection pass.")
 
-    return success(
-        {
-            "valid": True,
-            "collection_code": qr_pass.pass_token,
-            "tracking_id": order.tracking_id,
-            "student_name": student.student_name if student else "",
-            "roll_number": student.roll_number if student else "",
-            "document_name": document.file_name if document else "",
-            "status": order.status,
-            "pass_status": qr_pass.pass_status,
-        },
-        "Valid collection pass.",
+
+@app.get("/qr/pass/{pass_token}", response_class=HTMLResponse)
+def view_qr_pass_details(pass_token: str, db: Session = Depends(get_db)):
+    clean_code = pass_token.strip()
+    if len(clean_code) != 4 or not clean_code.isdigit():
+        raise HTTPException(status_code=422, detail="Collection code must contain exactly four digits.")
+
+    qr_pass = db.query(QRPass).filter(QRPass.pass_token == clean_code).first()
+    if not qr_pass:
+        raise HTTPException(status_code=404, detail="Invalid collection code.")
+
+    order = db.query(PrintOrder).filter(PrintOrder.order_id == qr_pass.order_id).first()
+    if not order:
+        raise HTTPException(status_code=404, detail="Related order not found.")
+
+    d = build_order_print_summary(order, qr_pass, db)
+    e = html.escape
+
+    pages_str = (
+        ", ".join(str(p) for p in d["selected_pages"])
+        if d["selected_pages"]
+        else f"All ({d['total_pages']})"
     )
+    created_str = d["created_at"] or "—"
+
+    rows = [
+        ("Collection Code", d["collection_code"]),
+        ("Pass Status", d["pass_status"]),
+        ("Tracking ID", d["tracking_id"]),
+        ("Order Code", d["order_code"] or "—"),
+        ("Order Status", d["status"]),
+        ("Placed At", created_str),
+        ("Student Name", d["student_name"]),
+        ("Roll Number", d["roll_number"]),
+        ("Department", d["department"]),
+        ("Document Name", d["document_name"]),
+        ("Printing Type", d["print_type"]),
+        ("Printing Sides", d["print_sides"]),
+        ("Orientation", d["orientation"]),
+        ("Paper Size", d["paper_size"]),
+        ("Pages per Sheet", str(d["pages_per_sheet"])),
+        ("Margins", d["margins"]),
+        ("Scale", d["scale"]),
+        ("Total Pages", str(d["total_pages"])),
+        ("Selected Pages", pages_str),
+        ("Copies", str(d["copies"])),
+        ("Headers & Footers", "Enabled" if d["headers_footers"] else "Disabled"),
+        ("Background Graphics", "Enabled" if d["background_graphics"] else "Disabled"),
+        ("Estimated Cost", f"₹{d['estimated_cost']:g}"),
+        ("Instructions / Notes", d["notes"] if d["notes"] else "None"),
+    ]
+
+    table_rows_html = "\n".join(
+        f"<tr><th>{e(label)}</th><td>{e(val)}</td></tr>" for label, val in rows
+    )
+
+    page_html = f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Print Pass — {e(d["tracking_id"])}</title>
+  <style>
+    body {{
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #f1f5f9;
+      color: #0f172a;
+      margin: 0;
+      padding: 16px;
+    }}
+    .card {{
+      max-width: 560px;
+      margin: 0 auto;
+      background: #ffffff;
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 10px 28px rgba(15, 23, 42, 0.12);
+      border: 1px solid #e2e8f0;
+    }}
+    .header {{
+      background: #071a36;
+      color: #ffffff;
+      padding: 20px;
+    }}
+    .header .eyebrow {{
+      font-size: 12px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #f5ce68;
+      font-weight: 700;
+    }}
+    .header h1 {{
+      margin: 6px 0 4px;
+      font-size: 20px;
+    }}
+    .code-pill {{
+      display: inline-block;
+      margin-top: 8px;
+      background: #fef6df;
+      color: #071a36;
+      font-weight: 800;
+      font-size: 18px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      letter-spacing: 0.08em;
+    }}
+    table {{
+      width: 100%;
+      border-collapse: collapse;
+    }}
+    th, td {{
+      padding: 11px 16px;
+      text-align: left;
+      border-bottom: 1px solid #e2e8f0;
+      font-size: 14px;
+      vertical-align: top;
+      overflow-wrap: anywhere;
+    }}
+    th {{
+      width: 42%;
+      color: #475569;
+      font-weight: 600;
+      background: #f8fafc;
+    }}
+    td {{
+      color: #0f172a;
+      font-weight: 600;
+    }}
+    tr:last-child th, tr:last-child td {{
+      border-bottom: none;
+    }}
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="header">
+      <div class="eyebrow">Automation for Amenities • Print Details</div>
+      <h1>{e(d["document_name"])}</h1>
+      <div>Tracking ID: <strong>{e(d["tracking_id"])}</strong> • Status: <strong>{e(d["status"])}</strong></div>
+      <div class="code-pill">Collection Code: {e(d["collection_code"])}</div>
+    </div>
+    <table>
+      {table_rows_html}
+    </table>
+  </div>
+</body>
+</html>"""
+    return HTMLResponse(content=page_html, status_code=200)
 
 
 class OrderStatusRequest(BaseModel):
