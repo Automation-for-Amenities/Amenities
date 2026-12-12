@@ -1,4 +1,3 @@
-
 const API_BASE_URL = (
     window.location.hostname === "127.0.0.1" || window.location.hostname === "localhost"
 )
@@ -284,9 +283,9 @@ function normalizeOrderPayload(data, fallback = {}) {
 
     return {
         id: String(data.orderId ?? data.order_id ?? data.id ?? fallback.id ?? generateFileId()),
-        orderCode: data.orderCode || data.order_code || fallback.orderCode || generateUniqueOrderCode(),
-        trackingId: data.trackingId || data.tracking_id || fallback.trackingId || generateTrackingId(),
-        collectionCode: data.collectionCode || data.collection_code || fallback.collectionCode || generateUniqueCollectionCode(),
+        orderCode: data.orderCode || data.order_code || fallback.orderCode || "",
+        trackingId: data.trackingId || data.tracking_id || fallback.trackingId || "",
+        collectionCode: data.collectionCode || data.collection_code || fallback.collectionCode || "",
         fileName: data.documentName || data.document_name || data.fileName || fallback.fileName || "Document",
         pages: pages,
         selectedPages: selectedPages,
@@ -400,7 +399,7 @@ function closeSidebar() {
 
     sidebar.classList.remove("active");
     if (toggleBtn) {
-        toggleBtn.classList.remove("active");
+        toggleBtn.classList.remove("active", false);
         toggleBtn.setAttribute("aria-expanded", "false");
     }
     if (overlay) overlay.classList.remove("active");
@@ -514,7 +513,7 @@ function displayRecentActivities() {
 function applyStudentSession(student, options = {}) {
     const { showLoginSection = false, logActivity = false } = options;
 
-    currentStudentId = student.student_id ?? 1;
+    currentStudentId = student.student_id ?? null;
     currentStudentName = student.student_name || "Student Name";
     currentRollNumber = student.roll_number || "-";
     currentDepartment = student.department || "-";
@@ -561,46 +560,40 @@ function applyStudentSession(student, options = {}) {
 
 async function section1Login(event) {
     if (event) event.preventDefault();
-
     const name = (el("Name")?.value || "").trim();
     const roll = (el("Roll")?.value || "").trim();
     const depart = (el("Depart")?.value || "").trim();
-
     if (!name || !roll || !depart) {
         alert("Please enter all your details.");
         return;
     }
-
-    let studentId = null;
     try {
         const res = await fetch(`${API_BASE_URL}/login`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-                student_name: name,
-                roll_number: roll,
-                department: depart
-            })
+            body: JSON.stringify({ student_name: name, roll_number: roll, department: depart })
         });
-        const data = await res.json();
-        if (res.ok) {
-            studentId = data?.data?.student_id ?? data?.student_id ?? null;
+        const payload = await res.json();
+        if (!res.ok) throw new Error(payload?.detail || payload?.message || "Login failed.");
+        const student = payload?.data || payload;
+        const studentId = student?.student_id ?? student?.studentId;
+        if (!Number.isInteger(Number(studentId)) || Number(studentId) <= 0) {
+            throw new Error("The server did not return a valid student ID.");
         }
+        const sessionData = {
+            student_id: Number(studentId),
+            student_name: student.student_name || name,
+            roll_number: student.roll_number || roll,
+            department: student.department || depart
+        };
+        sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(sessionData));
+        applyStudentSession(sessionData, { showLoginSection: false, logActivity: true });
+        showDashboard();
+        window.scrollTo(0, 0);
     } catch (err) {
-        console.warn("Backend login unreachable, continuing with local session:", err);
+        console.error("Login error:", err);
+        alert("Unable to login. Please check that the backend and MySQL database are running.\n\n" + err.message);
     }
-
-    const sessionData = {
-        student_id: studentId || Date.now(),
-        student_name: name,
-        roll_number: roll,
-        department: depart
-    };
-
-    sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(sessionData));
-    applyStudentSession(sessionData, { showLoginSection: false, logActivity: true });
-    showDashboard();
-    window.scrollTo(0, 0);
 }
 
 function logoutUser() {
@@ -949,6 +942,84 @@ async function resolveFileBuffer(fileEntry) {
     return null;
 }
 
+function loadExternalLibrary(globalName, scriptUrl) {
+    if (window[globalName]) return Promise.resolve(window[globalName]);
+    return new Promise(function (resolve, reject) {
+        const existing = document.querySelector(`script[data-document-library="${globalName}"]`);
+        if (existing) {
+            existing.addEventListener("load", () => window[globalName] ? resolve(window[globalName]) : reject(new Error(`${globalName} did not initialize.`)), { once: true });
+            existing.addEventListener("error", () => reject(new Error(`Unable to load ${globalName}.`)), { once: true });
+            return;
+        }
+        const script = document.createElement("script");
+        script.src = scriptUrl;
+        script.async = true;
+        script.dataset.documentLibrary = globalName;
+        script.onload = () => window[globalName] ? resolve(window[globalName]) : reject(new Error(`${globalName} did not initialize.`));
+        script.onerror = () => reject(new Error(`Unable to load ${globalName} from CDN.`));
+        document.head.appendChild(script);
+    });
+}
+
+function safeDocumentHtml(html) {
+    const parsed = new DOMParser().parseFromString(`<div>${html}</div>`, "text/html");
+    const allowed = new Set(["DIV", "P", "H1", "H2", "H3", "H4", "UL", "OL", "LI", "TABLE", "THEAD", "TBODY", "TR", "TH", "TD", "BLOCKQUOTE", "STRONG", "EM", "B", "I", "U", "BR"]);
+    parsed.body.querySelectorAll("*").forEach(function (node) {
+        if (!allowed.has(node.tagName)) {
+            node.replaceWith(...node.childNodes);
+            return;
+        }
+        Array.from(node.attributes).forEach(attr => node.removeAttribute(attr.name));
+    });
+    return parsed.body.innerHTML;
+}
+
+async function renderDocxPreview(fileEntry, container) {
+    const bytes = await resolveFileBuffer(fileEntry);
+    if (!bytes) throw new Error("The document could not be loaded from the vault. Please upload it again.");
+    const mammoth = await loadExternalLibrary("mammoth", "https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.8.0/mammoth.browser.min.js");
+    const arrayBuffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+    const result = await mammoth.convertToHtml({ arrayBuffer });
+    const html = safeDocumentHtml(result.value || "<p>No readable text was found in this document.</p>");
+    container.innerHTML = `<article class="office-document-preview">${html}</article>`;
+    const pages = Math.max(1, Math.ceil((container.textContent || "").length / 3000));
+    setDetectedPages(pages);
+}
+
+async function renderPptxPreview(fileEntry, container) {
+    const bytes = await resolveFileBuffer(fileEntry);
+    if (!bytes) throw new Error("The presentation could not be loaded from the vault. Please upload it again.");
+    const JSZip = await loadExternalLibrary("JSZip", "https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js");
+    const zip = await JSZip.loadAsync(bytes);
+    const slideFiles = Object.keys(zip.files).filter(name => /^ppt\/slides\/slide\d+\.xml$/.test(name)).sort((a, b) => Number(a.match(/slide(\d+)/)[1]) - Number(b.match(/slide(\d+)/)[1]));
+    if (!slideFiles.length) throw new Error("No readable slides were found in this presentation.");
+    container.innerHTML = "";
+    for (let i = 0; i < slideFiles.length; i++) {
+        const xml = await zip.files[slideFiles[i]].async("text");
+        const doc = new DOMParser().parseFromString(xml, "application/xml");
+        const texts = Array.from(doc.getElementsByTagName("a:t")).map(node => node.textContent.trim()).filter(Boolean);
+        const slide = document.createElement("section");
+        slide.className = "office-slide-preview";
+        const heading = document.createElement("div");
+        heading.className = "office-slide-number";
+        heading.textContent = `Slide ${i + 1} of ${slideFiles.length}`;
+        const body = document.createElement("div");
+        body.className = "office-slide-content";
+        if (texts.length) {
+            texts.forEach(text => {
+                const line = document.createElement("p");
+                line.textContent = text;
+                body.appendChild(line);
+            });
+        } else {
+            body.textContent = "No text content on this slide.";
+        }
+        slide.append(heading, body);
+        container.appendChild(slide);
+    }
+    setDetectedPages(slideFiles.length);
+}
+
 async function renderDocumentPreview(fileEntry, options = {}) {
     const { forceAllPages = false } = options;
     const previewSection = el("orderPdfPreviewSection");
@@ -993,11 +1064,37 @@ async function renderDocumentPreview(fileEntry, options = {}) {
         return;
     }
 
+    if (ext === "docx") {
+        if (showAllBtn) showAllBtn.style.display = "none";
+        container.innerHTML = '<div class="pdf-render-placeholder">Reading Word document...</div>';
+        try {
+            await renderDocxPreview(fileEntry, container);
+        } catch (err) {
+            console.error("DOCX preview error:", err);
+            container.innerHTML = `<div class="pdf-render-error">Unable to preview this Word document: ${escapeHTML(err.message || "Error")}</div>`;
+        }
+        return;
+    }
+
+    if (ext === "pptx") {
+        if (showAllBtn) showAllBtn.style.display = "none";
+        container.innerHTML = '<div class="pdf-render-placeholder">Reading presentation slides...</div>';
+        try {
+            await renderPptxPreview(fileEntry, container);
+        } catch (err) {
+            console.error("PPTX preview error:", err);
+            container.innerHTML = `<div class="pdf-render-error">Unable to preview this presentation: ${escapeHTML(err.message || "Error")}</div>`;
+        }
+        return;
+    }
+
     if (ext !== "pdf") {
         if (showAllBtn) showAllBtn.style.display = "none";
+        const legacy = ["doc", "ppt"].includes(ext);
         container.innerHTML = `
             <div class="pdf-render-placeholder">
-                Browser canvas preview renders PDF, image, and text files. Selected: <strong>${escapeHTML(fileEntry.name)}</strong>.
+                <strong>${escapeHTML(fileEntry.name)}</strong><br>
+                ${legacy ? "This older Office format (.doc/.ppt) cannot be rendered directly in the browser. Please save it as .docx/.pptx or PDF to preview it here." : "Preview is not supported for this file format."}
             </div>
         `;
         setDetectedPages(fileEntry.file ? estimateNonPdfPages(fileEntry.file) : 1);
@@ -1151,15 +1248,23 @@ function loadQrLibrary() {
                 return;
             }
 
+            const existing = document.querySelector(`script[src="${cdnUrls[index]}"]`);
+            if (existing) {
+                existing.addEventListener("load", function () {
+                    if (window.QRCode) resolve(window.QRCode);
+                    else tryNextCdn();
+                }, { once: true });
+                existing.addEventListener("error", tryNextCdn, { once: true });
+                index++;
+                return;
+            }
+
             const script = document.createElement("script");
             script.src = cdnUrls[index++];
             script.async = true;
             script.onload = function () {
-                if (window.QRCode) {
-                    resolve(window.QRCode);
-                } else {
-                    tryNextCdn();
-                }
+                if (window.QRCode) resolve(window.QRCode);
+                else tryNextCdn();
             };
             script.onerror = tryNextCdn;
             document.head.appendChild(script);
@@ -1185,6 +1290,9 @@ async function renderQrPassForOrder(order) {
     const qrBox = el("qrCodeContainer");
     if (!qrBox) return;
 
+    // Always clear any previously rendered QR elements so only one QR exists
+    qrBox.innerHTML = "";
+
     if (!order) {
         qrBox.innerHTML = '<div class="qr-placeholder"><i class="fa-solid fa-qrcode"></i><p>Your QR code will appear here</p></div>';
         if (el("qrPassCollectionCode")) el("qrPassCollectionCode").textContent = "—";
@@ -1199,70 +1307,102 @@ async function renderQrPassForOrder(order) {
         return;
     }
 
-    const collectionCode = order.collectionCode || order.trackingId;
+    const collectionCode = String(order.collectionCode || "");
+    if (!/^\d{4}$/.test(collectionCode)) {
+        qrBox.innerHTML = '<div class="qr-placeholder"><p>Server collection code is missing or invalid.</p></div>';
+        if (el("printQrPassButton")) el("printQrPassButton").disabled = true;
+        if (el("downloadQrPassButton")) el("downloadQrPassButton").disabled = true;
+        return;
+    }
+
     const trackingId = order.trackingId || "";
     const orderCode = order.orderCode || "";
 
-    const qrPayload = JSON.stringify({
-        orderCode: orderCode,
-        trackingId: trackingId,
-        collectionCode: collectionCode,
-        rollNumber: order.rollNumber || currentRollNumber,
-        fileName: order.fileName || ""
-    });
-
-    qrBox.innerHTML = "";
+    // Any phone camera or QR scanner opening this URL sees all printing details
+    const qrPayload = `${API_BASE_URL}/qr/pass/${encodeURIComponent(collectionCode)}`;
 
     try {
         const QRCodeLib = await loadQrLibrary();
+        qrBox.innerHTML = "";
 
         if (typeof QRCodeLib.toCanvas === "function") {
             const canvas = document.createElement("canvas");
-            canvas.width = 180;
-            canvas.height = 180;
-            canvas.style.width = "180px";
-            canvas.style.height = "180px";
+            canvas.width = 300;
+            canvas.height = 300;
+            canvas.style.width = "300px";
+            canvas.style.height = "300px";
+            canvas.style.maxWidth = "100%";
             canvas.style.display = "block";
             qrBox.appendChild(canvas);
-            await QRCodeLib.toCanvas(canvas, qrPayload, { width: 180, margin: 2 });
+            await QRCodeLib.toCanvas(canvas, qrPayload, {
+                width: 300,
+                margin: 4,
+                errorCorrectionLevel: "M"
+            });
         } else if (typeof QRCodeLib === "function") {
             const holder = document.createElement("div");
-            holder.style.width = "180px";
-            holder.style.height = "180px";
+            holder.style.width = "300px";
+            holder.style.height = "300px";
+            holder.style.maxWidth = "100%";
             qrBox.appendChild(holder);
+
             new QRCodeLib(holder, {
                 text: qrPayload,
-                width: 180,
-                height: 180,
+                width: 300,
+                height: 300,
                 colorDark: "#071a36",
                 colorLight: "#ffffff",
                 correctLevel: QRCodeLib.CorrectLevel ? QRCodeLib.CorrectLevel.M : 0
             });
-            const generatedImg = holder.querySelector("img");
-            if (generatedImg) {
-                generatedImg.style.display = "none";
+
+            // qrcodejs often creates both a canvas and an img; keep only one visible element
+            const canvases = holder.querySelectorAll("canvas");
+            const imgs = holder.querySelectorAll("img");
+            if (canvases.length > 0 && imgs.length > 0) {
+                imgs.forEach(function (img) { img.remove(); });
             }
+            holder.querySelectorAll("canvas, img").forEach(function (node) {
+                node.style.display = "block";
+                node.style.width = "300px";
+                node.style.height = "300px";
+                node.style.maxWidth = "100%";
+            });
         } else {
             throw new Error("Unsupported QR library shape.");
         }
     } catch (err) {
-        console.warn("QR library unavailable, rendering visual pass badge:", err);
+        console.warn("QR library failed:", err);
         qrBox.innerHTML = `
             <div class="qr-fallback-box" style="padding:12px;border:2px solid #071a36;border-radius:10px;background:#fff;color:#071a36;text-align:center;">
-                <i class="fa-solid fa-qrcode" style="font-size:32px;display:block;margin-bottom:6px;color:#b58b26;"></i>
-                <div style="font-weight:800;font-size:0.85rem;">${escapeHTML(collectionCode)}</div>
+                <i class="fa-solid fa-triangle-exclamation" style="font-size:28px;display:block;margin-bottom:6px;color:#b45309;"></i>
+                <div style="font-weight:700;font-size:0.85rem;">QR generation failed. Please reload and try again.</div>
             </div>
         `;
+        if (el("printQrPassButton")) el("printQrPassButton").disabled = true;
+        if (el("downloadQrPassButton")) el("downloadQrPassButton").disabled = true;
+        return;
     }
 
-    if (el("qrPassCollectionCode")) el("qrPassCollectionCode").textContent = collectionCode || "—";
+    if (el("qrPassCollectionCode")) el("qrPassCollectionCode").textContent = collectionCode;
     if (el("qrPassTrackingId")) {
         el("qrPassTrackingId").textContent = orderCode
             ? `${trackingId} (${orderCode})`
             : trackingId;
     }
-    if (el("qrPassDocument")) el("qrPassDocument").textContent = `${order.fileName} (${order.printSides}, ${order.copies} copies)`;
-    if (el("qrPassStudent")) el("qrPassStudent").textContent = order.studentName || currentStudentName;
+    if (el("qrPassDocument")) {
+        const pagesList = Array.isArray(order.selectedPages) && order.selectedPages.length
+            ? order.selectedPages.join(", ")
+            : `All (${order.pages})`;
+        el("qrPassDocument").textContent =
+            `${order.fileName} • ${order.printType} • ${order.printSides} • ${order.orientation} • ` +
+            `${order.paperSize || "A4"} (${order.pagesPerSheet || 1}/sheet) • Pages: ${pagesList} • ` +
+            `${order.copies} copy/copies • Margins: ${order.margins || "Default"} • Scale: ${formatScaleLabel(order)} • ` +
+            `H&F: ${order.headersFooters ? "Yes" : "No"} • BG: ${order.backgroundGraphics ? "Yes" : "No"}` +
+            (order.notes ? ` • Notes: ${order.notes}` : "");
+    }
+    if (el("qrPassStudent")) {
+        el("qrPassStudent").textContent = `${order.studentName || currentStudentName} (${order.department || currentDepartment})`;
+    }
     if (el("qrPassRoll")) el("qrPassRoll").textContent = order.rollNumber || currentRollNumber;
     if (el("qrPassTotal")) el("qrPassTotal").textContent = formatCurrency(order.totalCost);
     if (el("qrPassStatus")) el("qrPassStatus").textContent = order.status;
@@ -1585,126 +1725,81 @@ function continueToQrPass() {
 async function submitOrderToBackend(event) {
     if (event) event.preventDefault();
     if (isPlacingOrder) return;
-
-    if (!currentStudentId) {
-        alert("Please login before placing a print order.");
+    if (!currentStudentId || !Number.isInteger(Number(currentStudentId))) {
+        alert("Please login through the backend before placing an order.");
         return;
     }
-
     const selectedFile = getSelectedVaultFile();
-    if (!selectedFile) {
-        alert("Please select a document from Temporary File Vault first.");
+    if (!selectedFile || !/^\d+$/.test(String(selectedFile.id))) {
+        alert("Please upload and select a file that has been saved in the server vault.");
         return;
     }
-
     const printType = el("orderService")?.value || "";
     if (!PRINT_RATES[printType]) {
         alert("Please select a printing type (Black & White or Colour).");
         return;
     }
-
     const copies = Math.max(1, parseInt(el("orderCopies")?.value || "1", 10) || 1);
-    const totalPages = Math.max(
-        getEffectiveTotalPages(selectedFile),
-        parseInt(el("orderPages")?.value || selectedFile.detectedPages || estimateNonPdfPages(selectedFile.file), 10) || 1
-    );
+    const totalPages = Math.max(getEffectiveTotalPages(selectedFile), parseInt(el("orderPages")?.value || selectedFile.detectedPages || estimateNonPdfPages(selectedFile.file), 10) || 1);
     const selectedPages = parsePageSelection(el("orderPageSelection")?.value || "All", totalPages);
     if (!selectedPages) {
         alert("Please enter a valid page selection (e.g. All or 1, 3, 5-7).");
         return;
     }
-
-    const printSides = el("orderSides")?.value || "Single-sided";
-    const orientation = el("orderOrientation")?.value || "Portrait";
     const extraOpts = getAdditionalPrintOptions();
-    const notes = (el("orderNotes")?.value || "").trim();
-
-    const orderCode = generateUniqueOrderCode();
-    const trackingId = generateTrackingId();
-    const collectionCode = generateUniqueCollectionCode();
-    const printablePages = selectedPages.length;
-    const totalCost = PRINT_RATES[printType] * printablePages * copies;
-
+    const payload = {
+        student_id: Number(currentStudentId),
+        vault_id: Number(selectedFile.id),
+        print_type: printType,
+        copies: copies,
+        pages: totalPages,
+        selected_pages: selectedPages,
+        print_sides: el("orderSides")?.value || "Single-sided",
+        orientation: el("orderOrientation")?.value || "Portrait",
+        paper_size: extraOpts.paperSize,
+        pages_per_sheet: extraOpts.pagesPerSheet,
+        margins: extraOpts.margins,
+        scale: extraOpts.scale,
+        scale_percent: extraOpts.scalePercent,
+        headers_footers: extraOpts.headersFooters,
+        background_graphics: extraOpts.backgroundGraphics,
+        notes: (el("orderNotes")?.value || "").trim()
+    };
     isPlacingOrder = true;
-
     try {
-        let saved = {};
-        try {
-            const res = await fetch(`${API_BASE_URL}/orders`, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                    student_id: currentStudentId,
-                    vault_id: /^\d+$/.test(String(selectedFile.id)) ? Number(selectedFile.id) : selectedFile.id,
-                    order_code: orderCode,
-                    tracking_id: trackingId,
-                    collection_code: collectionCode,
-                    pages: totalPages,
-                    selected_pages: selectedPages,
-                    print_type: printType,
-                    copies: copies,
-                    print_sides: printSides,
-                    orientation: orientation,
-                    paper_size: extraOpts.paperSize,
-                    pages_per_sheet: extraOpts.pagesPerSheet,
-                    margins: extraOpts.margins,
-                    scale: extraOpts.scale,
-                    scale_percent: extraOpts.scalePercent,
-                    headers_footers: extraOpts.headersFooters,
-                    background_graphics: extraOpts.backgroundGraphics,
-                    notes: notes
-                })
-            });
-            if (res.ok) {
-                const data = await res.json();
-                saved = data?.data || {};
-            }
-        } catch (netErr) {
-            console.warn("Backend /orders unreachable, storing local order pass:", netErr);
+        const res = await fetch(`${API_BASE_URL}/orders`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
+        });
+        const response = await res.json();
+        if (!res.ok || response?.success === false) {
+            throw new Error(response?.detail?.message || response?.detail || response?.message || "The server could not place this order.");
         }
-
-        const orderRecord = upsertOrderRecord(normalizeOrderPayload(saved, {
-            id: generateFileId(),
-            orderCode: orderCode,
-            trackingId: trackingId,
-            collectionCode: collectionCode,
+        const saved = response?.data;
+        if (!saved) throw new Error("The server returned an empty order response.");
+        const orderRecord = normalizeOrderPayload(saved, {
             fileName: selectedFile.name,
-            pages: totalPages,
-            selectedPages: selectedPages,
-            printType: printType,
-            copies: copies,
-            printSides: printSides,
-            orientation: orientation,
-            paperSize: extraOpts.paperSize,
-            pagesPerSheet: extraOpts.pagesPerSheet,
-            margins: extraOpts.margins,
-            scale: extraOpts.scale,
-            scalePercent: extraOpts.scalePercent,
-            headersFooters: extraOpts.headersFooters,
-            backgroundGraphics: extraOpts.backgroundGraphics,
-            notes: notes,
-            totalCost: totalCost,
-            status: ORDER_STATUSES[0],
             studentName: currentStudentName,
             rollNumber: currentRollNumber,
             department: currentDepartment,
-            ownerKey: currentUserKey,
-            createdAt: new Date().toISOString()
-        }));
-
-        selectedQrOrderId = String(orderRecord.id);
-
-        recordActivity(
-            "Printing Order Placed",
-            `Order ${orderRecord.trackingId} placed for ${orderRecord.fileName} (${orderRecord.paperSize}, ${orderRecord.printSides}, ${orderRecord.copies} copies).`,
-            "fa-solid fa-print"
-        );
-
+            ownerKey: currentUserKey
+        });
+        if (!/^\d+$/.test(String(orderRecord.id)) || !/^\d{6}$/.test(String(orderRecord.orderCode)) || !orderRecord.trackingId || !/^\d{4}$/.test(String(orderRecord.collectionCode))) {
+            throw new Error("The server response is missing a valid order ID, six-digit order code, tracking ID, or four-digit collection code.");
+        }
+        orderRecord.studentName = saved.studentName || currentStudentName;
+        orderRecord.rollNumber = saved.rollNumber || currentRollNumber;
+        orderRecord.department = saved.department || currentDepartment;
+        orderRecord.ownerKey = currentUserKey;
+        const stored = upsertOrderRecord(orderRecord);
+        selectedQrOrderId = String(stored.id);
+        recordActivity("Printing Order Placed", `Order ${stored.trackingId} placed for ${stored.fileName}.`, "fa-solid fa-print");
         displayOrders();
         renderCostEstimatorView();
         refreshQrOrderDropdown();
         showFeature("qrCollectionPassSection");
-        await renderQrPassForOrder(orderRecord);
+        await renderQrPassForOrder(stored);
     } catch (err) {
         console.error("Order submission error:", err);
         alert("Unable to place printing order.\n\n" + err.message);
